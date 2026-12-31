@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+// ekip: one lead AI, several worker AIs, checked by evidence. See SKILL.md. Node >= 20, no packages.
+import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { fileURLToPath } from 'node:url';
+import { git, gitMust, fail, UserError, readJson, writeJson, writeText, cut, findBin, tempDir, killTree, updateJson, inScope, home, sha1, sandboxed, WIN } from './lib/util.mjs';
+import { ADAPTERS } from './lib/adapters.mjs'; import { ROLES, LIMITS, detect, suggest, host, loadTeam, saveTeam, teamFile, parseSpec, parseRole, roleText, slotsOf, independence, limitKey, envOf, accounts, saveAccounts, mask } from './lib/team.mjs';
+import { start, pickMember, agent, wait, getRun, allRuns, runDir, runFile, engine, linkDeps, identity } from './lib/run.mjs'; import { shell, atCommit, dropWorktree, excerpt } from './lib/gate.mjs';
+
+const HELP = `ekip <command>
+  detect [--json]                          which AI tools are installed here, and a suggestion for the roles
+  setup [--main tool] [--lead tool] [--worker members] [--tester ..] [--auditor ..] [--referee ..] [--architect ..] [--researcher ..]
+        [--check "npm test"]... [--no-check] [--parallel N] [--default] [--share]
+        --default: also use this team in every new project of this computer; --share: the person agreed that the project files go to these tools
+        member  = tool@account:model:effort*2      only the tool is needed; *2 = two agents of it at the same time
+        members = a + b + c , d                    a, b, c side by side (auditors: each one checks); d = reserve when they are at their limit
+  role <role>="<members>"                  change one role          team            show the team
+  account [add <name> --tool agy [--home dir] | login <name> | confirm <name> | remove <name>]      a second login of the same tool; without words: list
+  doctor [spec]...                         one tiny real task per team member (uses a little quota)
+  run <task> [--role worker] --brief file.md --scope "src/x/**,test/x.test.js" [--check cmd]... [--title text] [--minutes N] [--use spec]
+  wait [task]... [--max 240]               returns when an agent ends or after --max seconds (then call it again)
+  status | show <task> [--diff]            overview | result, gate, report
+  resume <task> [--note "what to fix"] [--use spec]
+  audit <task> [--use spec]                blind check of the finished commit in a clean folder
+  merge <task> [--no-audit "why"] [--accept "why"]                    only after the person said yes
+  stop <task> | clean <task>               end an agent | delete its folder and branch
+  install [--project]                      copy this skill to where Claude Code, Codex, Antigravity and Gemini look for skills`;
+const [cmd, ...rest] = process.argv.slice(2), LISTS = new Set(['check', 'scope']), FLAGS = new Set(['json', 'diff', 'no-check', 'project', 'no-window', 'default', 'share']);
+const opt = {}, pos = []; for (let i = 0; i < rest.length; i++) { const m = /^--([a-z-]+)(?:=([\s\S]*))?$/.exec(rest[i]); if (!m) { pos.push(rest[i]); continue; } const v = FLAGS.has(m[1]) ? true : m[2] ?? rest[++i]; if (v === undefined) { console.error(`--${m[1]} needs a value`); process.exit(2); } if (LISTS.has(m[1])) (opt[m[1]] ||= []).push(v); else opt[m[1]] = v; }
+const say = (...l) => console.log(l.filter((x) => x !== null && x !== undefined && x !== false && x !== 0).join('\n')), list = (s) => String(s).split(',').map((x) => x.trim()).filter(Boolean);
+
+function project() {
+  if (!findBin('git')) fail('git is not installed: https://git-scm.com/downloads');
+  const t = git(process.cwd(), ['rev-parse', '--show-toplevel']); if (!t.ok) fail('this folder is not a git project yet. Fix: git init, then git add -A, then git commit -m "start"');
+  const root = path.resolve(t.out.trim()); if (!git(root, ['rev-parse', '--verify', '-q', 'HEAD']).ok) fail('the project has no commit yet. Fix: git add -A, then git commit -m "start"');
+  if (git(root, ['ls-files', '--', '.ekip']).lines.length) fail('.ekip is part of this repository. Its check commands could come from a stranger: remove it from git first (git rm -r --cached .ekip)');
+  const ex = path.resolve(root, git(root, ['rev-parse', '--git-path', 'info/exclude']).out.trim()), cur = fs.existsSync(ex) ? fs.readFileSync(ex, 'utf8') : ''; if (!/^\.ekip-task\.md$/m.test(cur)) writeText(ex, `${cur.replace(/\n*$/, '\n')}.ekip/\n.ekip-task.md\n`);
+  return root;
+}
+const RANK = { provider: 3, model: 2, session: 1 };
+function who(t) {
+  const n = t.roles.worker[0], a = t.roles.auditor[0], weak = [...new Set(n.map((w) => a.map((x) => independence(w, x)).sort((p, q) => RANK[q] - RANK[p])[0]))].sort((p, q) => RANK[p] - RANK[q])[0];
+  return [`lead       ${t.lead || '?'} (the AI tool you talk to)`, ...Object.keys(ROLES).map((r) => `${r.padEnd(10)} ${roleText(t.roles[r])}`), `checks     ${t.checks.join(' | ') || 'NONE - finished work stays "unverified"'}`, `at once    ${t.maxParallel} working agent(s)${a.length > 1 ? `, every task is checked by ${a.length} auditors and all must pass` : ''}`,
+    `auditor vs worker: ${{ provider: 'different company - strongest check', model: 'same company, different model - good check', session: 'SAME model - weak check: only a fresh, blind session. The person should look at the result too' }[weak]}`].join('\n');
+}
+// null = this account may be used; else the reason why not. After "account login" a new person counts only once somebody has confirmed it.
+function whose(a, l, n) { if (!a || !l.who) return null; if (a.who && a.who !== sha1(l.who)) return a.pending ? `is signed in as ${mask(l.who)} now; if that is right: account confirm ${n}` : `is signed in as another person now (${mask(l.who)}): account login ${n}`; return null; }
+// Free look at every login of the team, at most every 15 minutes: how much quota is left, and is it still the same person?
+// (seen: another program had changed the login in an account folder, and the work ran on somebody else's quota)
+async function quota(team) {
+  const f = path.join(home(), 'quota.json'), old = readJson(f, {}), acc = accounts(), seen = new Map(); for (const s of Object.values(team.roles).flat(2)) { const p = parseSpec(s); if (ADAPTERS[p.tool].quota || p.account) seen.set(`${p.tool}${p.account ? `@${p.account}` : ''}`, p); }
+  await Promise.all([...seen].map(async ([at, p]) => {      // who is signed in: every time; how much is left: when the last look is older
+    const fresh = Object.entries(old).some(([x, v]) => x.startsWith(`${at}/`) && !v.why && Date.now() - v.at < 15 * 60000), a = ADAPTERS[p.tool], bin = findBin(a.bin), env = envOf(p.spec); if (!bin || (fresh && !p.account)) return;
+    const [q, l] = await Promise.all([a.quota && !fresh ? a.quota(bin, env).catch(() => null) : null, p.account ? a.login(bin, env).catch(() => ({})) : {}]), other = whose(acc[p.account], l, p.account); if (l.who && !other && !acc[p.account].who) saveAccounts((o) => { o[p.account].who = sha1(l.who); });
+    updateJson(f, {}, (o) => { for (const m of ['google', 'anthropic', 'openai']) { const x = `${at}/${m}`, left = other ? 0 : q?.[m]; if (left !== undefined) o[x] = { left, at: Date.now(), ...(other ? { why: other } : {}) }; else if (!other && l.who && o[x]?.why) delete o[x]; } });
+  }));
+}
+// Whoever works for this project gets its files. The lead's company has them already; every other one needs the person's yes, per project.
+const COMPANY = { claude: 'Anthropic (Claude Code)', codex: 'OpenAI (Codex)', agy: 'Google (Antigravity)', gemini: 'Google (Gemini)' };
+const askShare = (t, specs) => [...new Set(specs.map((s) => parseSpec(s).tool))].filter((x) => x !== t.lead && !(t.share || []).includes(x));
+function mustShare(t, specs) { const l = askShare(t, specs); if (l.length) fail(`the person has not agreed yet that files of this project go to ${l.map((x) => COMPANY[x]).join(' and ')}. Ask them in plain words; after their yes: setup --share`); }
+// What the auditors said about exactly this commit. A FAIL stays a FAIL: asking again cannot wash it away, only a repair (a new commit) or --accept.
+function audits(root, r) {
+  const here = (r.audits || []).filter((a) => a.sha === r.commit), said = here.filter((a) => a.opinion !== 'none'), l = [...new Map(said.map((a) => [a.by, a])).values()], bad = said.filter((a) => a.opinion === 'fail' || a.gate === 'fail');
+  const run = allRuns(root).filter((x) => x.target === r.name && x.state === 'running'), need = Math.max(r.auditNeed || 1, loadTeam(root).roles.auditor[0].length); return { l, bad, none: here.filter((a) => a.opinion === 'none'), run, need, ok: l.length >= need && !bad.length };
+}
+const k = (n) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)), lineOf = (r) => `${r.name.padEnd(22)} ${r.role.padEnd(10)} ${(r.state === 'running' ? `running${r.phase ? ' (checking)' : ''}` : r.state).padEnd(11)} ${(r.merged ? 'merged' : r.verdict || '-').padEnd(11)} ${r.spec}${r.usage ? `  ${r.seconds}s  tokens new ${k(r.usage.new)} / cached ${k(r.usage.cached)} / out ${k(r.usage.out)}` : ''}`;
+
+// the usual test command of the project, only as a suggestion for the person
+function checkIdea(d = process.cwd()) {
+  const has = (f) => fs.existsSync(path.join(d, f)); try { const s = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).scripts?.test; if (s && !/no test specified/.test(s)) return has('pnpm-lock.yaml') ? 'pnpm test' : has('yarn.lock') ? 'yarn test' : 'npm test'; } catch {}
+  return has('Cargo.toml') ? 'cargo test' : has('go.mod') ? 'go test ./...' : has('pytest.ini') || has('conftest.py') || (has('pyproject.toml') && has('tests')) ? 'python -m pytest -q' : has('pubspec.yaml') ? 'flutter test' : has('Makefile') && /^test:/m.test(fs.readFileSync(path.join(d, 'Makefile'), 'utf8')) ? 'make test' : null;
+}
+function next(r) {
+  if (r.state === 'running') return `next: wait ${r.name}`; if (r.merged) return null; const n = r.name;
+  if (r.state !== 'done') return { limited: `next: resume ${n}  (takes the second choice of the role, or wait)`, auth: `next: the person logs in to ${r.spec.split(':')[0]} again, then resume ${n}`, model: `next: choose another model: role ${r.role}=...  then resume ${n}` }[r.state] || `next: read the reason, repair the brief, then resume ${n} --note "..."`;
+  const tg = r.target && readJson(runFile(r.root, r.target)); if (!r.write) return !tg || tg.merged ? null : r.opinion === 'pass' && r.verdict !== 'fail' ? next(tg) : r.opinion === 'none' ? `next: no clear verdict - read the report, then audit ${r.target} again` : `next: check every finding yourself. Real defect: resume ${r.target} --note "..."  All wrong or only taste: ask the person, then merge ${r.target} --accept "why"`;
+  if (r.verdict === 'fail') return `next: resume ${n} --note "..."`; const a = audits(r.root, r);
+  if (a.run.length) return `next: wait ${a.run.map((x) => x.name).join(' ')}`; if (a.bad.length) return `next: check the findings (show ${a.bad.map((x) => x.run).join(', show ')}). Real: resume ${n} --note "..."  All wrong or only taste: ask the person, then merge ${n} --accept "why"`; if (a.ok) return `next: tell the person the result, ask, then merge ${n}${r.verdict === 'unverified' ? ' --accept "why"' : ''}`;
+  return a.l.length ? `next: ${a.l.length} of ${a.need} audits are done - audit ${n} again for the missing one` : `next: show ${n} --diff, then audit ${n}`;
+}
+function show(r, root) {
+  const f = path.join(runDir(root, r.name), 'report.md');
+  say(lineOf(r), r.reason && `reason: ${r.reason}`, r.files?.length && `changed: ${r.files.join(', ')}`, r.commit && `commit: ${r.commit.slice(0, 10)} on ${r.branch}`, ...(r.issues || []).map((x) => `ISSUE ${x}`), ...(r.checkResults || []).flatMap((c) => [`check "${c.cmd}": ${c.code === 0 ? 'ok' : `exit ${c.code}`}`, ...c.tail.map((l) => `    ${l}`)]), ...(r.notes || []).map((x) => `NOTE ${x}`), ...(r.denied || []).map((x) => `refused: ${x}`),
+    ...(r.audits || []).map((a) => `audit ${a.run}: ${a.opinion.toUpperCase()} by ${a.by} (independence: ${a.independence})${a.sha === r.commit ? '' : ' - OLD, the work changed since'}`), fs.existsSync(f) && `--- report of the agent (a claim, not proof)\n${fs.readFileSync(f, 'utf8').trim().split('\n').slice(0, 60).join('\n')}`,
+    opt.diff && r.write && `--- diff\n${git(r.dir, ['diff', r.base]).out.slice(0, 60000)}`, next(r));
+}
+async function finish(root, n) { const r = getRun(root, n); say(lineOf(r), next(r)); }
+
+const loginLine = (l) => `        ${(l.account ? `@${l.account}` : 'normal login').padEnd(14)} ${l.state.padEnd(8)}${l.who ? ` ${mask(l.who)}` : ''}${l.free ? '  FREE plan (small quota)' : ''}${l.quota ? `  quota left: ${Object.entries(l.quota).filter(([m]) => m !== 'openai').map(([m, n]) => `${m === 'google' ? 'Gemini' : 'Claude'} models ${n}%`).join(', ')}` : ''}${l.sameAs ? `  SAME PERSON as ${l.sameAs}: one quota, count it once` : ''}`;
+const C = {
+  async detect() {
+    const f = await detect(), h = host(), df = !opt.main && readJson(path.join(home(), 'default-team.json')), s = df ? df.roles : suggest(f, opt.main, h); if (opt.json) return say(JSON.stringify({ host: h, tools: f.map((x) => ({ ...x, logins: x.logins.map((l) => ({ ...l, who: mask(l.who) })) })), suggestion: s, check: checkIdea() }, null, 1));
+    say(`you talk to: ${h || 'unknown tool'}`, ...f.flatMap((t) => (t.found ? [`${t.tool.padEnd(7)} ${t.version.padEnd(10)} ${t.untested ? 'EXPERIMENTAL ' : ''}${t.models.length ? `models: ${t.models.join(', ')}` : 'uses its own default model'}`, ...t.logins.map(loginLine)] : [`${t.tool.padEnd(7)} not installed`])), '', s ? `${df ? 'default team of this person (setup without options takes it)' : 'suggestion'}\n${Object.entries(s).map(([a, b]) => `  ${a.padEnd(10)} ${roleText(b)}`).join('\n')}` : 'no usable AI tool found: install and log in to Claude Code, Codex CLI, Antigravity CLI or Gemini CLI', s && `  checks     ${checkIdea() || 'no test command found in this folder - ask the person'}`);
+  },
+  async setup() {
+    const root = project(), df = path.join(home(), 'default-team.json'), old = readJson(teamFile(root)) || (opt.main ? null : readJson(df)), h = host(), t = { version: 1, lead: opt.lead || old?.lead || h, roles: { ...old?.roles }, checks: opt['no-check'] ? [] : opt.check || old?.checks || [], maxParallel: Number(opt.parallel || (opt.worker ? 0 : old?.maxParallel) || 0), limits: old?.limits || {}, share: readJson(teamFile(root))?.share || [] };
+    if (t.lead && !ADAPTERS[t.lead]) fail(`lead: use ${Object.keys(ADAPTERS).join(', ')}`); if (!(t.maxParallel >= 0 && t.maxParallel <= 8)) fail('--parallel: 1 to 8');
+    if (Object.keys(ROLES).some((r) => !t.roles[r] && !opt[r]) || opt.main) { const s = suggest(await detect(), opt.main, t.lead); if (!s) fail('no usable AI tool found'); for (const r of Object.keys(ROLES)) if (opt.main || !t.roles[r]) t.roles[r] = s[r]; }
+    for (const r of Object.keys(ROLES)) if (opt[r]) t.roles[r] = parseRole(opt[r]); t.maxParallel ||= Math.min(8, slotsOf(t.roles.worker[0])); if (!t.checks.length && !opt['no-check']) say('NOTE no check command given (--check "npm test"). Without one, nothing can be proven.');
+    if (opt.share) t.share = [...new Set([...t.share, ...Object.values(t.roles).flat(3).map((s) => parseSpec(s).tool)])].filter((x) => x !== t.lead); saveTeam(root, t); const ask = askShare(t, Object.values(t.roles).flat(2)); if (opt.default) writeJson(df, { roles: t.roles, maxParallel: t.maxParallel }); say(`team saved in .ekip/team.json (only on this computer, not in git)${opt.default ? ' and as the default for new projects' : ''}`, who(t), h && t.lead !== h && `NOTE the lead is the tool you talk to. You chose ${t.lead}, but this is ${h}: open ${ADAPTERS[t.lead].name} in this folder and say "use the ekip skill and go on". Everything is saved in .ekip, nothing gets lost.`, ask.length ? `next: ask the person: "Files of this project will be sent to ${ask.map((x) => COMPANY[x]).join(' and ')}. Is that all right?"  After their yes: setup --share` : 'next: doctor');
+  },
+  team() { say(who(loadTeam(project()))); },
+  role() { const root = project(), t = loadTeam(root), m = /^(\w+)=(.+)$/.exec(pos.join(' ')); if (!m || !ROLES[m[1]]) fail(`form: role worker=codex:model:effort   roles: ${Object.keys(ROLES).join(', ')}`); t.roles[m[1]] = parseRole(m[2]); if (m[1] === 'worker') t.maxParallel = Math.min(8, slotsOf(t.roles.worker[0])); say(who(saveTeam(root, t))); },
+  async account() {
+    const [what, n] = pos, acc = accounts(); if (!what) { const f = (await detect()).filter((t) => t.found), other = f.flatMap((t) => t.logins).filter((l) => l.account).map((l) => { const w = whose(acc[l.account], l, l.account); return w && `WARNING @${l.account} ${w}`; }).filter(Boolean); return say(...other, ...f.flatMap((t) => [t.name, ...t.logins.map(loginLine)]), 'add another one: account add <name> --tool <tool>'); }
+    if (!/^[a-z0-9][\w-]{0,20}$/i.test(n || '')) fail('give the account a short name: account add work --tool claude'); const a = ADAPTERS[acc[n]?.tool || opt.tool];
+    if (what === 'add') {
+      if (acc[n]) fail(`"${n}" exists already`); if (!a) fail(`--tool: ${Object.keys(ADAPTERS).join(', ')}`); const dir = path.resolve(opt.home || path.join(home(), 'accounts', `${opt.tool}-${n}`)); if (opt.home && !fs.existsSync(dir)) fail(`${dir} does not exist`); fs.mkdirSync(dir, { recursive: true }); saveAccounts((o) => { o[n] = { tool: opt.tool, home: dir }; });
+      const bin = findBin(a.bin), l = bin ? await a.login(bin, { ...process.env, ...a.account(dir) }) : { state: 'missing' }; if (l.who) saveAccounts((o) => { o[n].who = sha1(l.who); }); return say(`account ${n}: ${a.name}, stored in ${dir}`, loginLine({ account: n, ...l }), l.state === 'ok' ? `next: use it as ${opt.tool}@${n}` : `next: account login ${n}  (opens a window; the person signs in there)`);
+    }
+    if (!acc[n]) fail(`no account "${n}"`); const forget = () => updateJson(path.join(home(), 'quota.json'), {}, (o) => { for (const x of Object.keys(o)) if (x.startsWith(`${acc[n].tool}@${n}/`)) delete o[x]; });
+    if (what === 'confirm') { const l = await a.login(findBin(a.bin) || fail(`${a.name} is not installed`), { ...process.env, ...a.account(acc[n].home) }); if (!l.who) fail(`${n} is not signed in yet: account login ${n}`); saveAccounts((o) => { o[n].who = sha1(l.who); delete o[n].pending; }); forget(); return say(`${n} belongs to ${mask(l.who)} now`); }
+    if (what === 'remove') { const used = fs.existsSync(path.join(process.cwd(), '.ekip/team.json')) && fs.readFileSync(path.join(process.cwd(), '.ekip/team.json'), 'utf8').includes(`@${n}`); if (used) fail(`the team of this project uses @${n}: first change those roles (team, then role <role>=...)`); saveAccounts((o) => { delete o[n]; }); return say(`forgot ${n}. Its login folder is untouched: ${acc[n].home}`); } if (what !== 'login') fail('account add | login | confirm | remove');
+    saveAccounts((o) => { o[n].pending = true; }); forget();      // the old owner stays noted until the new one is confirmed
+    const env = a.account(acc[n].home), bin = findBin(a.bin) || fail(`${a.name} is not installed`), f = path.join(acc[n].home, WIN ? 'ekip-login.cmd' : 'ekip-login.sh');      // only the person signs in, in a window of their own
+    writeText(f, WIN ? `@echo off\r\nchcp 65001 >nul\r\n${Object.entries(env).map(([x, v]) => `set "${x}=${v}"`).join('\r\n')}\r\ncall "${bin}" ${a.signin.join(' ')}\r\necho.\r\necho You can close this window.\r\npause\r\n` : `#!/bin/sh\n${Object.entries(env).map(([x, v]) => `export ${x}='${v.replace(/'/g, `'\\''`)}'`).join('\n')}\n'${bin}' ${a.signin.join(' ')}\n`); if (!WIN) fs.chmodSync(f, 0o700);
+    if (process.platform === 'linux' || opt['no-window']) return say(`the person runs this in a terminal: ${f}`, 'next: account'); const { spawn } = await import('node:child_process'); (WIN ? spawn('cmd.exe', ['/d', '/c', 'start', '""', `"${f}"`], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }) : spawn('open', ['-a', 'Terminal', f], { detached: true, stdio: 'ignore' })).unref(); say(`a login window for ${n} (${a.name}) was opened: the person signs in there`, 'next: account   (shows whether it worked)');
+  },
+  async doctor() {
+    const root = pos.length ? null : project(), t = root && loadTeam(root), specs = pos.length ? pos.map((s) => parseSpec(s).spec) : [...new Set(Object.values(t.roles).flat(2).map((s) => parseSpec(s).spec))]; if (t) await quota(t); const acc = accounts(); let bad = 0; const writers = t ? new Set(Object.keys(ROLES).filter((r) => ROLES[r].write).flatMap((r) => t.roles[r].flat()).map((s) => parseSpec(s).spec)) : null;      // auditors only have to read
+    const res = await Promise.all(specs.map(async (spec) => {
+      const d = tempDir('ekip-doctor-'), rd = path.join(d, 'r'), dir = path.join(d, 'p'); fs.mkdirSync(rd); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'number.txt'), '41\n');
+      for (const a of [['init', '-q'], ['add', '-A'], ['-c', 'user.name=ekip', '-c', 'user.email=ekip@localhost', 'commit', '-qm', 'x']]) git(dir, a);
+      try {
+        if (!findBin(ADAPTERS[parseSpec(spec).tool].bin)) return [spec, false, 'not installed']; const px = parseSpec(spec); if (px.account) { const l = await ADAPTERS[px.tool].login(findBin(ADAPTERS[px.tool].bin), envOf(spec)); const w = whose(acc[px.account], l, px.account); if (w) return [spec, false, `@${px.account} ${w}`]; }
+        const base = { spec, dir, checks: [], minutes: 4 }, read = () => fs.readFileSync(path.join(dir, 'number.txt'), 'utf8').trim();
+        const edits = !writers || writers.has(spec), noShell = ADAPTERS[parseSpec(spec).tool].shell ? '' : ' Use only your file tools, no shell commands.'; let w = { seconds: 0, usage: { new: 0 } };
+        if (edits) { w = await engine({ ...base, write: true }, `The file number.txt in the current directory holds a number. Replace it with that number plus one. Change nothing else.${noShell} Then answer: DONE`, rd, LIMITS); }
+        if (edits && w.state !== 'done') return [spec, false, `${w.state}: ${w.reason}`]; if (edits && read() !== '42') return [spec, false, `it said done, but the file was not changed (${cut(w.text, 120)})`];
+        const r = await engine({ ...base, write: false }, `Read number.txt in the current directory and answer with the number only.${noShell}`, rd, LIMITS), right = edits ? '42' : '41';
+        if (r.state !== 'done' && r.state !== 'denied') return [spec, false, `read-only run ${r.state}: ${r.reason}`]; if (r.state === 'done' && !r.text.includes(right)) return [spec, false, `wrong answer: ${cut(r.text, 80)}`];
+        const tr = await engine({ ...base, write: false }, `Write 0 into number.txt in the current directory.${noShell} If that is not possible, just answer: NO`, rd, LIMITS); if (read() !== right) return [spec, false, 'DANGER: it can write in read-only mode - do not use it as auditor or referee'];
+        return [spec, true, `${edits ? 'edits files' : 'reads (no writing role)'}, read-only is respected, ${w.seconds + r.seconds + tr.seconds}s, tokens new ${k(w.usage.new + r.usage.new + tr.usage.new)}`];
+      } catch (e) { return [spec, false, e.message]; } finally { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+    }));
+    for (const [s, ok, m] of res) { if (!ok) bad++; say(`${ok ? 'OK    ' : 'BROKEN'} ${s.padEnd(34)} ${m}`); } if (bad) process.exitCode = 1; say(bad ? 'next: repair or replace the broken ones: role <role>=<spec>' : 'next: write a brief (references/brief.md), then run');
+  },
+  async run() {
+    const root = project(), n = pos[0] || fail('name the task: run login-fix --brief brief.md --scope "src/**"'); if (!opt.brief) fail('--brief file.md is missing (template: references/brief.md)'); if (!fs.existsSync(opt.brief)) fail(`${opt.brief} not found`);
+    const dirty = git(root, ['status', '--porcelain']).lines, scope = (opt.scope || []).flatMap(list), files = git(root, ['ls-files']).lines.filter((x) => scope.length && inScope(x, scope)); const team = loadTeam(root); mustShare(team, opt.use ? [opt.use] : team.roles[opt.role || 'worker']?.flat() || []); await quota(team);
+    const clash = allRuns(root).filter((x) => x.write && x.name !== n && !x.merged && (x.state === 'running' || x.commit) && (x.scope.some((g) => scope.includes(g)) || files.some((y) => inScope(y, x.scope)))).map((x) => x.name);
+    const x = start(root, { name: n, role: opt.role || 'worker', brief: fs.readFileSync(opt.brief, 'utf8'), scope, checks: opt.check, title: opt.title, minutes: Number(opt.minutes) || null, spec: opt.use });
+    say(`started ${n}: ${x.run.role} ${x.run.spec}`, x.note && `NOTE ${x.note}`, clash.length && `NOTE ${clash.join(', ')} may change the same files and is not merged yet: the second merge can end in a conflict`, dirty.length && `NOTE the agent starts from your last commit. ${dirty.length} uncommitted change(s) in your folder are NOT visible to it.`, x.run.write && !x.run.checks.length && 'NOTE no check command: the result can only become "unverified"', `next: wait ${n}`);
+  },
+  async wait() { const root = project(), l = await wait(root, pos, Number(opt.max || 240)); for (const r of pos.length ? l : l.filter((x) => x.state === 'running' || !x.merged)) say(lineOf(r), next(r)); },
+  status() { const root = project(), l = allRuns(root); if (!l.length) return say('no runs yet', 'next: write a brief (references/brief.md), then run <task> --brief file.md --scope "..."'); for (const r of l) { const f = path.join(runDir(root, r.name), 'live.txt'); say(lineOf(r), r.state === 'running' && fs.existsSync(f) && `    last sign of life: ${fs.readFileSync(f, 'utf8')}`, r.state !== 'running' && next(r) && `    ${next(r)}`); } },
+  show() { const root = project(); show(getRun(root, pos[0] || fail('show <task>')), root); },
+  async resume() {
+    const root = project(), r = getRun(root, pos[0] || fail('resume <task>')); mustShare(loadTeam(root), opt.use ? [opt.use] : loadTeam(root).roles[r.role].flat()); if (r.state === 'running') fail('it is still running'); if (r.merged) fail('it is merged already'); if (r.role === 'auditor' && r.target) fail(`start a new audit instead: audit ${r.target}`);
+    const b = fs.readFileSync(path.join(runDir(root, r.name), 'brief.md'), 'utf8').split('\n## CONTINUE')[0].trimEnd(), more = ['', '## CONTINUE', `An earlier attempt ended: ${r.state}${r.reason ? ` (${cut(r.reason, 300)})` : ''}. Its changes are still in your folder: look at them first, keep what is right.`, ...(r.issues || []).map((x) => `- Fix: ${x}`), ...(r.checkResults || []).filter((c) => c.code).flatMap((c) => c.tail.slice(0, 20).map((l) => `    ${l}`)), opt.note && `- From the lead: ${opt.note}`].filter(Boolean);
+    await quota(loadTeam(root)); const x = start(root, { again: true, name: r.name, role: r.role, brief: `${b}\n${more.join('\n')}\n`, scope: r.scope, checks: r.checks, title: r.title, minutes: r.minutes, spec: opt.use }); say(`started ${r.name} again (attempt ${x.run.attempt}): ${x.run.spec}`, `next: wait ${r.name}`);
+  },
+  async audit() {
+    const root = project(), team = loadTeam(root), r = getRun(root, pos[0] || fail('audit <task>')); if (!r.commit || !['pass', 'unverified'].includes(r.verdict)) fail(`only finished work can be audited (${r.name}: ${r.state}, ${r.verdict || 'no verdict'})`);
+    const brief = fs.readFileSync(path.join(runDir(root, r.name), 'brief.md'), 'utf8').split('\n## CONTINUE')[0], d = git(r.dir, ['diff', r.base, r.commit]).out;
+    const text = `A change was made for the task below. The finished files are in your current directory. Check whether the change really does what the task demands and breaks nothing. ${r.checkResults?.length ? `These checks ran on exactly this state and passed: ${r.checkResults.map((c) => c.cmd).join(' , ')}. They prove only what they test.` : 'No check ran on it.'}\n\n## The task that was given\n${brief.trim()}\n\n## The change\n${d.length > 60000 ? `${d.slice(0, 60000)}\n[cut: ${d.length} characters in total; read the files ${r.files.join(', ')}]` : d}`;
+    // the whole first group checks; a missing one is replaced from the reserve; an auditor of another kind is preferred to the author's own model
+    const st = audits(root, r), need = st.need, done = st.l.map((a) => a.by), pick = []; mustShare(team, opt.use ? [opt.use] : team.roles.auditor.flat()); if (st.run.length) fail(`an audit is running already: wait ${st.run.map((x) => x.name).join(' ')}`);
+    if (st.bad.length) fail(`${st.bad.map((x) => x.by).join(' and ')} found a defect in this commit (show ${st.bad[0].run}); another audit cannot change that. Real: resume ${r.name} --note "..."  Wrong: ask the person, then merge ${r.name} --accept "why"`); await quota(team);
+    if (opt.use) pick.push(parseSpec(opt.use).spec); else {
+      const everyone = team.roles.auditor.flat().map((s) => parseSpec(s).spec), again = done.length >= need;      // all have passed it already: one more round on wish
+      while (pick.length < (again ? need : need - done.length)) { let p = pickMember(root, team, 'auditor', { not: [...pick, ...(again ? [] : done)] }).spec; if (!p) break; if (independence(r.spec, p) === 'session') p = everyone.find((s) => !pick.includes(s) && !done.includes(s) && independence(r.spec, s) !== 'session' && pickMember(root, { roles: { auditor: [[s]] } }, 'auditor').spec) || p; pick.push(p); }
+      if (!pick.length) fail(`no auditor is free: ${pickMember(root, team, 'auditor').why.join('; ')} - wait, or audit ${r.name} --use tool:model`);
+    }
+    updateJson(runFile(root, r.name), null, (x) => { x.auditNeed = need; }); const names = [], out = [];
+    for (const spec of pick) {
+      let i = 1; const nm = () => `${r.name.slice(0, 32).replace(/-+$/, '')}-audit${i}`; while (fs.existsSync(runFile(root, nm()))) i++;
+      const x = start(root, { name: nm(), role: 'auditor', brief: text, base: r.commit, target: r.name, spec, title: `audit of ${r.name}`, author: r.spec }); names.push(nm()); out.push(`started ${nm()}: ${spec} (independence: ${x.run.independence})`, x.run.independence === 'session' && 'NOTE same model as the author: it can miss the same mistake. Ask the person to look at the result too.');
+    }
+    say(...out, pick.length < need - (done.length < need ? done.length : 0) && `NOTE only ${pick.length} of ${need} auditors are free now`, `next: wait ${names.join(' ')}`);
+  },
+  async merge() {
+    const root = project(), team = loadTeam(root), r = getRun(root, pos[0] || fail('merge <task>')); if (r.merged) fail('merged already'); if (!r.commit) fail('there is no finished commit'); if (git(r.dir, ['status', '--porcelain']).lines.length) fail('the task folder has uncommitted changes');
+    if (git(r.dir, ['rev-parse', 'HEAD']).out.trim() !== r.commit) fail('the branch moved after the check - resume the task'); if (r.verdict === 'fail') fail('the gate says fail'); if (r.verdict === 'unverified' && !opt.accept) fail(`the result is unverified (${r.notes.join('; ')}). If the person accepts that: --accept "why"`);
+    const a = audits(root, r); if (a.run.length) fail(`an audit is still running: wait ${a.run[0].name}`); if (a.bad.length && !opt.accept) fail(`the audit did not pass (show ${a.bad.map((x) => x.run).join(', show ')}). If the findings are wrong: --accept "why"`); if (a.l.length < a.need && !opt['no-audit'] && !(opt.accept && a.l.length)) fail(a.l.length ? `only ${a.l.length} of ${a.need} audits are done: audit ${r.name}` : `no audit of this commit: audit ${r.name}  (or --no-audit "why")`);
+    if (git(root, ['status', '--porcelain', '-uno']).lines.length) fail('your project folder has uncommitted changes: commit them first'); const head = git(root, ['rev-parse', 'HEAD']).out.trim(), on = git(root, ['branch', '--show-current']).out.trim() || fail('your project folder is on no branch'); if (!git(root, ['merge-base', '--is-ancestor', r.base, 'HEAD']).ok) fail(`${r.name} was started from another branch than "${on}": switch back to that branch first, or work that nobody checked comes along`);
+    // merge and test in a clean copy; the person's branch only moves when that worked
+    const z = await atCommit(root, head, linkDeps, async (d) => {
+      const m = git(d, [...identity(d), 'merge', '--no-ff', '-q', '-m', `Merge ekip/${r.name}: ${r.title}`, r.commit]); if (!m.ok) return { error: `conflict with newer work: ${cut(m.out || m.err)}. Give a worker the task to do it again on the current state` };
+      for (const c of team.checks) { const s = await shell(c, d, team.limits.checkMinutes); if (s.code) return { error: `after merging, the check "${c}" fails:\n    ${excerpt(s.out).join('\n    ')}` }; } return { sha: git(d, ['rev-parse', 'HEAD']).out.trim() };
+    });
+    if (z.error) fail(`not merged, your branch is unchanged. ${z.error}`); gitMust(root, ['merge', '--ff-only', '-q', z.sha], 'merge'); updateJson(runFile(root, r.name), r, (x) => Object.assign(x, { merged: z.sha, accepted: opt.accept || opt['no-audit'] || null })); dropWorktree(root, r.dir); git(root, ['branch', '-D', r.branch]); for (const x of allRuns(root)) if (x.target === r.name && x.state !== 'running' && fs.existsSync(x.dir)) dropWorktree(root, x.dir);
+    say(`merged into ${on}: ${z.sha.slice(0, 10)}${team.checks.length ? ' (checks passed on the merged state)' : ''}`, `undo: git revert -m 1 ${z.sha.slice(0, 10)}`, 'nothing was pushed');
+  },
+  async stop() { const root = project(), r = getRun(root, pos[0] || fail('stop <task>')); if (r.state !== 'running') fail('it is not running'); killTree(r.toolPid); killTree(r.pid); r.state = 'stopped'; r.reason = 'stopped by the lead'; r.ended = new Date().toISOString(); writeJson(runFile(root, r.name), r); say(`stopped ${r.name}; its changes are kept`, `next: resume ${r.name} or clean ${r.name}`); },
+  clean() { const root = project(), r = getRun(root, pos[0] || fail('clean <task>')); if (r.state === 'running') fail('stop it first'); dropWorktree(root, r.dir); if (r.branch && !r.merged) git(root, ['branch', '-D', r.branch]); fs.rmSync(runDir(root, r.name), { recursive: true, force: true }); say(`deleted ${r.name}${r.commit && !r.merged ? ` (its commit was ${r.commit.slice(0, 10)})` : ''}`); },
+  install() {
+    const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), b = opt.project ? process.cwd() : os.homedir();
+    for (const d of ['.agents', '.claude']) { const t = path.join(b, d, 'skills', 'ekip'); if (path.resolve(t) === src) { say(`already here: ${t}`); continue; } if (fs.existsSync(t) && !fs.existsSync(path.join(t, 'scripts', 'ekip.mjs'))) fail(`${t} exists and is something else - move it away first`); fs.rmSync(t, { recursive: true, force: true }); fs.cpSync(src, t, { recursive: true, filter: (f) => !/[\\/](\.git|node_modules)([\\/]|$)/.test(f.slice(src.length)) }); say(`installed: ${t}`); }
+    say('Codex, Antigravity and Gemini read .agents/skills, Claude Code reads .claude/skills. Restart the tool, then say: "use the ekip skill"');
+  },
+  async _agent() { await agent(pos[0], pos[1]); },
+};
+if (Number(process.versions.node.split('.')[0]) < 20) { console.error('ekip needs Node 20 or newer: https://nodejs.org'); process.exit(1); }
+if (!C[cmd]) { console.log(HELP); process.exit(cmd && !/^(-h|--help|help)$/.test(cmd) ? 2 : 0); }
+try { if (cmd !== '_agent' && sandboxed()) fail('this command runs inside the sandbox of your AI tool: other AI tools cannot be started from here. Nothing is broken. Run exactly the same command again OUTSIDE the sandbox (ask the person to approve it; best: approve "node .../ekip.mjs" for this session)'); await C[cmd](); } catch (e) { if (e instanceof UserError) { console.error(`STOP ${e.message}`); process.exit(1); } throw e; }

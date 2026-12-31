@@ -1,0 +1,12 @@
+{
+  "name": "ekip-orchestration",
+  "version": "0.1.0",
+  "description": "Turn the AI coding tool you already use into the lead of a small AI team: Claude Code, Codex, Antigravity, Gemini.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "bin": { "ekip": "skills/ekip/scripts/ekip.mjs" },
+  "files": ["skills"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test tests/ekip.test.mjs" }
+}

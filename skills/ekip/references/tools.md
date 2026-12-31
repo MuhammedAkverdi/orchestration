@@ -1,0 +1,27 @@
+# Tools and typical problems
+
+A team member is written `tool@account:model:effort*2`. Only the tool is needed (`claude`, `codex`). `@account` = a second login (`E account`), `*2` = two agents of this member at the same time. In a role: `a + b` side by side, `, c` reserve.
+
+**Several accounts:** each named account has its own login folder, so logins cannot mix. The logins stay on this computer in `~/.ekip/accounts` (or where the person said) and are never copied into a project. Accounts must belong to the person or be shared with permission, and the rules of the provider apply: mention it once when they add one.
+**Several agents of one account:** faster, but they share one quota. More than 3 rarely helps: the lead has to read and merge everything.
+
+| Tool | Command | Models | Effort | Notes |
+|---|---|---|---|---|
+| Claude Code | `claude` | `sonnet`, `opus`, `haiku` (always the newest) or a full name | low ... max | exact command permissions |
+| Codex CLI | `codex` | from `detect` | low ... xhigh | own sandbox, no network for the agent; runs without the person's `config.toml` |
+| Antigravity CLI | `agy` | from `detect`; the effort is part of the name | - | has Claude models too: `agy:claude-...` counts as Anthropic for the audit |
+| Gemini CLI | `gemini` | its default, or a full name | - | **experimental**: built from the documentation. Google moved personal accounts to Antigravity; it needs an API key or a company login. Trust it only after `doctor` says OK |
+
+| You see | Meaning | Do |
+|---|---|---|
+| `login missing` / state `auth` | not logged in | the person runs `claude`, `codex login`, `agy login` or `gemini` once |
+| state `model` | this account may not use that model | `detect`, then `role <role>=...` |
+| state `limited` | quota or server limit; the login rests for that company's models | `resume` takes the next member or the reserve; or wait |
+| state `budget` / `loop` / `denied` | too many steps, same error, refused commands | smaller task, better brief, add the command with `--check` |
+| `DANGER: it can write in read-only mode` | the tool ignores its read-only switch | never use it as auditor or referee |
+| check fails, "also fails WITHOUT this change" | the project was broken before | repair that first as its own task |
+| `not merged ... conflict` | newer work changed the same lines | new task on the current state; never repair conflicts by guessing |
+
+**How strong is the audit?** `provider` (another company) > `model` (same company, other model) > `session` (same model, new session). Small studies of 2026 point the same way: a fresh session beats a second look in the same chat, and a strong model of another company finds errors the first one misses. No reviewer finds everything; tests stay the first proof.
+
+**Add a tool:** one object in `scripts/lib/adapters.mjs`, then `doctor`.
