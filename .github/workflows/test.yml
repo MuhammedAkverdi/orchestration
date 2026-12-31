@@ -10,5 +10,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: "${{ matrix.node }}" }
-      - run: node --test tests/ekip.test.mjs
-      - run: node skills/ekip/scripts/ekip.mjs detect
+      - run: node --test tests/orchestration.test.mjs
+      - run: node skills/orchestration/scripts/ekip.mjs detect

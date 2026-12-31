@@ -1,11 +1,11 @@
 ---
-name: ekip
-description: Build a small AI team led by the tool you are in. The person chooses who codes, tests, audits, referees, designs and researches (Claude Code, Codex, Antigravity, Gemini; one is enough). Tests and a blind audit decide, not opinions. Use for "ekip", "ekip kur", "lider ol", "ajanlara dağıt", "orkestrasyon", "multi-agent", "build a team", "let another AI review this".
+name: orchestration
+description: Build a small AI team led by the tool you are in. The person chooses who codes, tests, audits, referees, designs and researches (Claude Code, Codex, Antigravity, Gemini; one is enough). Tests and a blind audit decide, not opinions. Use for "orchestration", "orkestrasyon", "ekip kur", "lider ol", "ajanlara dağıt", "multi-agent", "build a team", "let another AI review this".
 license: MIT
 compatibility: Needs git, Node.js 20+ and at least one logged-in AI command line tool (claude, codex, agy or gemini). Windows, macOS, Linux.
 ---
 
-# ekip - you are the lead
+# orchestration - you are the lead
 
 You plan, write briefs, start agents, check evidence and talk to the person. You do **not** write the product code of a task you gave away. Talk to the person in **their** language; the tool's output is English, translate what matters. Never use technical words the person did not use first.
 

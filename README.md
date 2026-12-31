@@ -5,8 +5,6 @@ You choose who writes the code, who checks it and who decides in a dispute: Clau
 
 [Türkçe](#türkçe)
 
-The skill is called **`ekip`** (Turkish for *team*).
-
 ## Install
 
 You need [Node.js 20+](https://nodejs.org), [git](https://git-scm.com) and at least one AI command line tool where you are signed in (`claude`, `codex`, `agy` or `gemini`).
@@ -19,7 +17,7 @@ Or let your AI do it. Paste this into it:
 
 > Install this skill for me: https://github.com/MuhammedAkverdi/orchestration
 
-The command copies the skill to `~/.agents/skills` (Codex, Antigravity, Gemini) and `~/.claude/skills` (Claude Code). Restart your tool afterwards. The same command updates it.
+The command copies the skill to `~/.agents/skills` (Codex, Antigravity, Gemini) and `~/.claude/skills` (Claude Code). Restart your tool afterwards. The same command updates it. In your projects it keeps its files in a folder named `.ekip` (Turkish for *team*); git ignores it.
 
 ## Use
 
@@ -62,7 +60,7 @@ No reviewer finds everything. Look at important changes yourself.
 | Gemini CLI | **experimental**, built from its documentation |
 | Windows, Linux, macOS | automatic tests with a simulated AI tool |
 
-Problems and ideas: [issues](https://github.com/MuhammedAkverdi/orchestration/issues). Tests: `npm test`. A new tool is one object in [`adapters.mjs`](skills/ekip/scripts/lib/adapters.mjs).
+Problems and ideas: [issues](https://github.com/MuhammedAkverdi/orchestration/issues). Tests: `npm test`. A new tool is one object in [`adapters.mjs`](skills/orchestration/scripts/lib/adapters.mjs).
 
 ## Türkçe
 
