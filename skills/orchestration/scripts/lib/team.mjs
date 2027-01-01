@@ -47,8 +47,9 @@ export function suggest(found, main, lead) {
   const ids = (t) => { const l = t.logins.filter((x) => x.state !== 'missing' && !x.sameAs && !x.free), n = l.filter((x) => x.account); return n.length ? n.map((x) => `@${x.account}`) : ['']; };      // named accounts are used before the normal login (same person)
   const mk = (t, tier, acc) => { const a = ADAPTERS[t.tool], x = a.tiers(t.models || []); return [t.tool + acc, x[tier] || '', x[`${tier}Effort`] || ''].join(':').replace(/:+$/, ''); };
   const w = ok.find((t) => t.tool === main) || ok.find((t) => t.tool === lead) || ok[0], prov = (t) => ADAPTERS[t.tool].provider, all = (t, tier) => ids(t).map((a) => mk(t, tier, a)), one = (t, tier) => [mk(t, tier, ids(t)[0])];
-  const other = ok.find((t) => t !== w && prov(t) !== prov(w)) || w, third = ok.find((t) => ![prov(w), prov(other)].includes(prov(t))) || other, last = usable.find((t) => !ok.includes(t)), res = (g) => (last ? [g, one(last, 'strong')] : [g]);
-  return { worker: [all(w, 'mid')], tester: [one(w, 'mid')], auditor: res(one(other, 'strong')), referee: res(one(third, 'strong')), architect: [one(w, 'strong')], researcher: [one(w, 'mid')] };
+  const other = ok.find((t) => t !== w && prov(t) !== prov(w)) || w, third = ok.find((t) => ![prov(w), prov(other)].includes(prov(t))) || other, last = usable.find((t) => !ok.includes(t));
+  const res = (g, ...more) => [g, ...more.filter((x, i) => x.join() !== g.join() && more.findIndex((y) => y.join() === x.join()) === i)], spare = last ? [one(last, 'strong')] : [];      // somebody for the case that the first one is at its limit or does not start
+  return { worker: res(all(w, 'mid'), ...(other !== w ? [one(other, 'mid')] : [])), tester: [one(w, 'mid')], auditor: res(one(other, 'strong'), ...(third !== other ? [one(third, 'strong')] : []), ...spare, one(w, 'strong')), referee: res(one(third, 'strong'), ...spare), architect: [one(w, 'strong')], researcher: [one(w, 'mid')] };
 }
 // provider > model > session: how much a reviewer differs from the author
 export function independence(a, b) { const x = parseSpec(a), y = parseSpec(b); if (provider(x.tool, x.model) !== provider(y.tool, y.model)) return 'provider'; return x.model !== y.model ? 'model' : 'session'; }
@@ -66,8 +67,13 @@ export function findTeam(root, lead) {      // own team, else the shared one
 }
 export function loadTeam(root, lead = host()) {
   const o = otherTeams(root, lead), t = findTeam(root, lead) || (!lead && o.length === 1 ? readJson(teamFile(root, o[0])) : null);
-  if (!t) fail(o.length ? `no team for ${lead || 'this tool'} in this project yet (${o.join(' and ')} has one). Ask the person: the same team here (setup --like ${o[0]}) or an own one (SKILL.md, step 1)?` : 'no team yet: run "setup" first (see SKILL.md, step 1)');
+  if (!t) fail(o.length ? `no team for ${lead || 'this tool'} in this project yet (${o.join(' and ')} has one). Run "start": it proposes the same team; an own one: references/setup.md` : 'no team yet: run "start" first (see SKILL.md, step 1)');
   t.limits = { ...LIMITS, ...t.limits }; for (const r of Object.keys(t.roles)) t.roles[r] = t.roles[r].map((g) => [g].flat()); return t;
+}
+// "agy@a1:gemini-4-neon-medium" -> "Gemini 4 Neon": the name a person knows
+export function nice(spec) {
+  const s = parseSpec(spec), a = ADAPTERS[s.tool], l = s.model.split(/[-_]/).filter(Boolean); while (l.length > 1 && /^(low|medium|high|xhigh|max|minimal)$/.test(l.at(-1))) l.pop(); if (!l.length) return a.name;
+  const w = l.map((x) => (x === 'gpt' ? 'GPT' : x[0].toUpperCase() + x.slice(1))).join(' ').replace(/(\d) (?=\d+\b)/g, '$1.'); return s.tool === 'claude' && !/claude/i.test(w) ? `Claude ${w}` : w;
 }
 export const slotsOf = (group) => group.reduce((n, s) => n + parseSpec(s).slots, 0);
 export function saveTeam(root, t, forAll) {

@@ -7,8 +7,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === me) {
   if (process.env.FAKE_SEEN) fs.writeFileSync(path.join(process.env.FAKE_SEEN, `${role}-${a[0]}.txt`), t); if (process.env.FAKE_SEEN) fs.appendFileSync(path.join(process.env.FAKE_SEEN, 'who.txt'), `${role} ${process.env.FAKE_ACC || 'main'} ${a[0]}\n`);
   for (const [n, c] of Object.entries(f.write || {})) { fs.mkdirSync(path.dirname(path.resolve(n)), { recursive: true }); c === null ? fs.rmSync(n) : fs.writeFileSync(n, c); say({ step: 'edit', edit: true }); }
   for (let i = 0; i < (f.steps || 0); i++) say({ step: 'x' }); for (let i = 0; i < (f.errors || 0); i++) say({ error: 'same trouble' }); for (let i = 0; i < (f.denials || 0); i++) say({ denied: 'permission' });
+  if (f.see) f.report = f.see.map((x) => `${x}=${fs.existsSync(x)}`).join(' ') + '\n' + (f.report || '');
   if (f.denyFirst && !/Your first attempt ended/.test(t)) f.fatal = 'permission denied: command node --test';
-  if (f.sleep) await new Promise((r) => setTimeout(r, f.sleep)); if (f.late) fs.writeFileSync(f.late, 'x'); if (f.fatal || (f.limit && a[0] === f.limit)) { say({ fatal: f.fatal || '429 rate limit exceeded' }); process.exit(1); }
+  if (f.sleep) await new Promise((r) => setTimeout(r, f.sleep)); if (f.late) fs.writeFileSync(f.late, 'x'); if (f.fatal || (f.limit && a[0] === f.limit)) { say({ fatal: f.fatal || process.env.FAKE_LIMIT_SAYS || '429 rate limit exceeded' }); process.exit(1); }
   if (/^You audited a code change/.test(t)) f.say = process.env.FAKE_VERDICT || 'VERDICT: FAIL';
   say({ ok: true, text: f.say ?? `noise\nBEGIN_REPORT\n${f.report || 'did it'}\nEND_REPORT`, usage: { new: 1000, cached: 2000, out: 30 } });
 }

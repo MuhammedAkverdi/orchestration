@@ -27,7 +27,7 @@ export function git(dir, args, opt = {}) {
   const r = spawnSync('git', ['-c', 'core.quotepath=false', ...args], { cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 256 << 20, ...opt });
   return { ok: !r.error && r.status === 0, code: r.status, out: r.stdout || '', err: (r.stderr || r.error?.message || '').trim(), lines: (r.stdout || '').split('\n').filter(Boolean) };
 }
-export function gitMust(dir, args, what) { const r = git(dir, args); if (!r.ok) fail(`git ${what || args[0]} failed: ${cut(r.err || r.out)}`); return r; }
+export function gitMust(dir, args, what, opt) { const r = git(dir, args, opt); if (!r.ok) fail(`git ${what || args[0]} failed: ${cut(r.err || r.out)}`); return r; }
 
 // Some AI tools run commands inside a sandbox: then nothing can be started, or nothing outside the project can be written.
 export function sandboxed() {

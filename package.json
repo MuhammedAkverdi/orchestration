@@ -1,6 +1,6 @@
 {
   "name": "orchestration-skill",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Turn the AI coding tool you already use into the lead of a small AI team: Claude Code, Codex, Antigravity, Gemini.",
   "type": "module",
   "private": true,

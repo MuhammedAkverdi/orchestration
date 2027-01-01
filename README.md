@@ -25,9 +25,13 @@ Open your AI tool in a project and say:
 
 > build a team
 
-1. It finds your tools and logins and shows a suggestion. **Quick:** accept it. **Detailed:** choose every role yourself: several workers, several auditors, several accounts, a reserve for when a limit is reached.
-2. Say what you want done.
-3. It splits the work, starts the agents, checks the result and asks you before anything reaches your branch.
+Or say at once what you want done: *"let a team add coupon codes to the cart"*.
+
+1. It shows you in a few lines who works, who checks and which companies get your files. You say **yes**. That is the only question.
+2. The team works, the result is checked. This takes a few minutes.
+3. You hear in plain words what is new and what nobody has tried yet. It gets into your project only after your second **yes**. "Undo it" takes it back.
+
+An empty folder or a folder without git is fine too. Want to choose every member, several workers, several accounts? Say *"I want to choose the team myself"*.
 
 Every tool can have its own team: one in Claude Code, another one in Antigravity, in the same project.
 
@@ -66,7 +70,8 @@ So a team saves the quota of your best model and adds a second pair of eyes, but
 ## Good to know
 
 - **Your quota:** every agent uses your own subscriptions.
-- **Your files:** agents of other companies receive files of the project. You are asked in every project before the first one starts. Keep secrets out of the project.
+- **Your files:** agents of other companies receive files of the project. You are asked in every project before the first one starts.
+- **Passwords:** files such as `.env`, `*.pem` or `credentials.json` are kept out of the folders of the agents, and a real-looking key inside a normal file stops the start until you decide. This guards against accidents, not against an agent that searches the computer or the git history on purpose.
 - **Your logins** stay on your computer. The skill sends nothing anywhere itself and has no telemetry. If you use several accounts, follow the rules of the provider.
 - **Checks run on your computer**, like your own tests, including code an agent has just written.
 
@@ -95,7 +100,13 @@ npx -y github:MuhammedAkverdi/orchestration install
 
 Ya da yapay zekâna şunu yaz: *"Bu skill'i bana kur: https://github.com/MuhammedAkverdi/orchestration"*. Sonra aracı kapatıp aç.
 
-**Kullanım:** Aracını proje klasöründe aç, **"ekip kur"** yaz. Hızlı kurulumda öneriyi kabul edersin; ayrıntılı kurulumda kaç işçi, kaç denetçi, hangi hesaplar, hepsini seçersin. Sonra işini söyle.
+**Kullanım:** Aracını proje klasöründe aç, **"ekip kur"** yaz. Ya da doğrudan işini söyle: *"ekiple sepete kupon kodu ekle"*.
+
+1. Kim çalışacak, kim denetleyecek, dosyaların hangi şirketlere gidecek, birkaç satırda görürsün. **"Evet"** dersin. Tek soru bu.
+2. Ekip çalışır, sonuç denetlenir. Birkaç dakika sürer.
+3. Ne değiştiğini ve neyin henüz denenmediğini sade bir dille okursun. Ancak ikinci bir **"evet"** ile projene eklenir. "Geri al" dersen geri alınır.
+
+Ekibi tek tek kendin seçmek istersen *"ekibi ben seçeceğim"* de.
 
 - Her ajan projenin ayrı bir kopyasında çalışır. Sonucu yapay zekânın sözü değil, senin test komutun ve işi kimin yazdığını bilmeyen bir denetçi belirler.
 - Sen "evet" demeden hiçbir şey ana dalına girmez, hiçbir şey internete gönderilmez.
@@ -103,6 +114,7 @@ Ya da yapay zekâna şunu yaz: *"Bu skill'i bana kur: https://github.com/Muhamme
 - Hatadan ders alır: bir hata düzeltilip kanıtlanınca kısa bir kural `.ekip/lessons.md` dosyasına yazılır, sonraki ajanlar bu kuralı alır. Her satırı okuyabilir, değiştirebilir, silebilirsin.
 - Ölçtük (az sayıda denemeyle): büyük işte lider olan Claude, işi tek başına yapmaya göre %76, orta boy işte %22 daha az harcadı; işçinin ve denetçinin kotası bunun dışında, iş de daha uzun sürüyor. Küçük bir değişiklik için ekip kurmaya değmez.
 - Ajanlar senin kotanı harcar. Başka şirketlerin ajanları proje dosyalarını görür; her projede önce sana sorulur.
+- `.env` gibi şifre dosyaları ajanların klasörüne konmaz. Bu, kazaya karşı korur; bilerek arayan bir ajana karşı kesin güvence değildir.
 - Gemini CLI desteği deneyseldir.
 
 ## License

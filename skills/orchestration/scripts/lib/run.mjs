@@ -1,7 +1,7 @@
 // One agent run: worktree -> prompt -> tool -> budgets -> gate -> commit. State lives in .ekip/runs/<name>/run.json.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import readline from 'node:readline';
 import { ADAPTERS, classify } from './adapters.mjs'; import { ROLES, loadTeam, parseSpec, independence, limitKey, envOf, host } from './team.mjs'; import { gate, mainPrint, dropWorktree } from './gate.mjs';
-import { lessonsFor, handedOut, incident } from './learn.mjs'; import { git, gitMust, fail, readJson, writeJson, writeText, home, sha1, cut, findBin, command, killTree, alive, sleep, locked, updateJson, WIN } from './util.mjs';
+import { lessonsFor, handedOut, incident } from './learn.mjs'; import { hide, keysAt, outsideGit, takeBack } from './secrets.mjs'; import { git, gitMust, fail, readJson, writeJson, writeText, home, sha1, cut, findBin, command, killTree, alive, sleep, locked, updateJson, WIN } from './util.mjs';
 
 const TASK = '.ekip-task.md';      // only for tools that cannot take a long prompt; in the agent's own folder, so it sees no path to other runs
 export const runDir = (root, n) => path.join(root, '.ekip', 'runs', n), runFile = (root, n) => path.join(runDir(root, n), 'run.json');
@@ -48,6 +48,7 @@ function prompt(r, brief, files, rules) {
   if (r.role === 'researcher') p.push('Mark every statement as checked (with file:line or link you really opened) or as a guess.');
   if (rules.length) p.push(`Lessons from earlier mistakes in this work (hints: the task and the rules above win):\n${rules.map((x) => `- ${x.rule}`).join('\n')}`);
   if (files) p.push(`Project files: ${files}`);
+  const kept = [...r.hidden, ...outsideGit(r.root)]; if (kept.length) p.push(`Kept back because they may hold passwords or keys: ${cut(kept.join(', '), 400)}. They exist in the real project. ${r.write ? 'A check that fails for you only because one of them is missing is no fault of yours: the team tool runs it again with them. ' : ''}Do not create, search or replace them; when you need to know what is in them, say so in the report.`);
   p.push('Keep output small: read big files by line ranges, print only summaries and failing lines.');
   const head = { auditor: 'VERDICT: <PASS or FAIL - one word, in English; this line is required>\n', referee: 'DECISION: <one sentence>\n' }[r.role] || '';
   p.push(`Finish by printing your report in exactly this form (at most 30 short lines, in the language of the task):\nBEGIN_REPORT\n${head}<what you did or found; commands with results; open questions>\nEND_REPORT`);
@@ -62,18 +63,20 @@ function begin(root, o) {      // o: name role brief scope checks title from(exi
   const live = allRuns(root).filter((r) => r.state === 'running' && r.name !== o.name), same = live.filter((r) => r.write === role.write), max = role.write ? team.maxParallel : 8; if (same.length >= max) fail(`${same.length} agent(s) running, the limit is ${max}${role.write ? ' (setup --parallel N)' : ''}: ${same.map((r) => r.name).join(', ')} - wait first`);
   if (role.write && !o.scope?.length) fail('say which files may change: --scope "src/login/**,test/login.test.js"');
   const q = o.spec && readJson(path.join(home(), 'quota.json'), {})[limitKey(o.spec)]; if (q?.why) fail(`${o.spec} ${q.why}`);
-  const c = o.spec ? { spec: parseSpec(o.spec).spec, why: [] } : pickMember(root, team, o.role); if (!c.spec) fail(`nobody is free for "${o.role}": ${c.why.join('; ')} - wait, or give this role more members or a reserve: role ${o.role}="... , tool:model"`);
+  const c = o.spec ? { spec: parseSpec(o.spec).spec, why: [] } : pickMember(root, team, o.role, { not: o.not || [] }); if (!c.spec) fail(`nobody is free for "${o.role}": ${c.why.join('; ')} - wait, or give this role more members or a reserve: role ${o.role}="... , tool:model"`);
   const s = parseSpec(c.spec), a = ADAPTERS[s.tool], bin = findBin(a.bin); if (!bin) fail(`${a.name} ("${a.bin}") is not installed or not on PATH`);
   const old = o.again ? getRun(root, o.name) : null, head = gitMust(root, ['rev-parse', 'HEAD']).out.trim(), base = old?.base || o.base || head;
+  const keys = o.target || old ? [] : keysAt(root, base, team.visible).filter((x) => !(team.keysOk || []).includes(x.id)).slice(0, 30); if (keys.length) writeJson(path.join(root, '.ekip', 'keys-shown.json'), keys.map((x) => x.id)); if (keys.length) fail(`this looks like a real password or key inside the project: ${keys.map((x) => x.at).join(', ')}. Every agent would see it. Tell the person the place (never the key): best is to move it into a .env file and change the key. Only if they say it is harmless: setup --keys-ok`);
   const dir = old?.dir || path.join(home(), 'wt', `${path.basename(root).replace(/[^\w-]/g, '_').slice(0, 20)}-${sha1(root).slice(0, 6)}`, o.name), rd = runDir(root, o.name);
   if (!old || !fs.existsSync(dir)) {      // finished read-only runs have given their folder back
     if (fs.existsSync(dir)) dropWorktree(root, dir); fs.mkdirSync(path.dirname(dir), { recursive: true });
     const branch = `ekip/${o.name}`; if (role.write && !old && git(root, ['rev-parse', '--verify', '-q', branch]).ok) fail(`branch ${branch} exists already - choose another name`);
     git(root, ['worktree', 'prune']); gitMust(root, role.write ? (old ? ['worktree', 'add', '--quiet', dir, branch] : ['worktree', 'add', '--quiet', '-b', branch, dir, base]) : ['worktree', 'add', '--quiet', '--detach', dir, base], 'worktree'); linkDeps(root, dir);
   }
-  const fl = git(dir, ['ls-files', '-co', '--exclude-standard']).lines, list = fl.length <= 150 && fl.join(', ').length < 5000 ? fl.join(', ') : '';
+  if (old) takeBack(dir, outsideGit(root));      // left behind when the computer stopped during the checks
+  const hidden = hide(dir, team.visible), fl = git(dir, ['ls-files', '-co', '--exclude-standard']).lines.filter((f) => !hidden.includes(f)), list = fl.length <= 150 && fl.join(', ').length < 5000 ? fl.join(', ') : '';
   const r = { name: o.name, role: o.role, lead, write: role.write, title: o.title || o.name, spec: s.spec, state: 'running', verdict: null, reason: null, root, dir, branch: role.write ? `ekip/${o.name}` : null, base, scope: o.scope || [], checks: o.checks || (role.write ? team.checks : []),
-    target: o.target || null, independence: o.author ? independence(o.author, s.spec) : null, fixed: !!o.spec, attempt: (old?.attempt || 0) + 1, started: new Date().toISOString(), audits: old?.audits || [], mainPrint: mainPrint(root), minutes: o.minutes || team.limits.minutes };
+    hidden, target: o.target || null, independence: o.author ? independence(o.author, s.spec) : null, fixed: !!o.spec, attempt: (old?.attempt || 0) + 1, started: new Date().toISOString(), audits: old?.audits || [], mainPrint: mainPrint(root), minutes: o.minutes || team.limits.minutes };
   writeText(path.join(rd, 'brief.md'), o.brief); const rules = lessonsFor(root, o.role, o.target ? getRun(root, o.target).files || [] : r.scope); r.lessons = rules.map((x) => x.id); handedOut(root, r.lessons); let text = prompt(r, o.brief, list, rules);
   if (a.maxPrompt && text.length > a.maxPrompt) { writeText(path.join(dir, TASK), text); text = `Read the file ${TASK} in your current directory completely (by line ranges if it is long) and carry out exactly what it says.`; }
   writeText(path.join(rd, 'prompt.txt'), text); for (const x of ['report.md', 'beat', 'live.txt']) fs.rmSync(path.join(rd, x), { force: true }); writeJson(runFile(root, o.name), r);
@@ -107,7 +110,8 @@ export function engine(r, text, rd, limits, onStep = () => {}, onPid = () => {})
     };
     readline.createInterface({ input: c.stdout }).on('line', line); readline.createInterface({ input: c.stderr }).on('line', (l) => { last = Date.now(); z.plain.push(l); if (z.plain.length > 60) z.plain.shift(); });
     c.stdin.on('error', () => {}); c.stdin.end(x.input ?? '');
-    const t = setInterval(() => { if (Date.now() - t0 > r.minutes * 60000) stop('timeout', `more than ${r.minutes} minutes`); else if (Date.now() - last > limits.idleMinutes * 60000) stop('timeout', `silent for ${limits.idleMinutes} minutes`); }, 2000);
+    const idle = r.write || /(high|max)$/.test(r.spec) ? limits.idleMinutes : Math.min(5, limits.idleMinutes);      // seen: a reading agent that hangs; a worker may run long tests, a model with high effort thinks long
+    const t = setInterval(() => { if (Date.now() - t0 > r.minutes * 60000) stop('timeout', `more than ${r.minutes} minutes`); else if (Date.now() - last > idle * 60000) stop('timeout', `silent for ${idle} minutes`); }, 2000);
     const end = (code) => { clearInterval(t); log.end(); z.seconds = Math.round((Date.now() - t0) / 1000); z.code = code;
       if (z.stop) [z.state, z.reason] = z.stop; else if (z.ok && !z.fatal) z.state = 'done';
       else { const why = [z.fatal, ...z.plain.slice(-25)].filter(Boolean).join('\n'); z.state = classify(why); z.reason = cut(z.fatal || z.plain.findLast((l) => /error|fail|denied|invalid|unknown|required/i.test(l)) || z.plain.at(-1) || `exit code ${code}, no result`, 500); }

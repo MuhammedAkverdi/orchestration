@@ -1,6 +1,6 @@
 // The gate: evidence only, no AI opinion. Three answers: pass | fail | unverified. Anything it cannot read is a fail.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { git, sha1, inScope, isTestFile, cut, killTree, tempDir, WIN } from './util.mjs';
+import { git, sha1, inScope, isTestFile, cut, killTree, tempDir, WIN } from './util.mjs'; import { secretName, show, hide, masker, lend, takeBack } from './secrets.mjs';
 
 export function mainPrint(root) {        // fingerprint of the person's own folder (HEAD left out: a merge there is normal)
   const a = git(root, ['status', '--porcelain', '-uall']), b = git(root, ['diff', 'HEAD']); if (!a.ok || !b.ok) return null;
@@ -27,7 +27,7 @@ export function excerpt(out, n = 25) { const l = out.replace(/\x1b\[[0-9;]*m/g, 
 export async function atCommit(root, sha, link, fn) {
   const dir = tempDir('ekip-'); fs.rmdirSync(dir);
   const w = git(root, ['worktree', 'add', '--detach', '--quiet', dir, sha]); if (!w.ok) return { error: w.err };
-  try { link(root, dir); return await fn(dir); } finally { dropWorktree(root, dir); }
+  try { link(root, dir); return await fn(dir, lend(root, dir)); } finally { dropWorktree(root, dir); }
 }
 export function dropWorktree(root, dir) {      // remove dependency links first: never follow them into the person's folder
   for (const d of ['node_modules', '.venv', 'venv']) { const p = path.join(dir, d); try { if (fs.lstatSync(p).isSymbolicLink()) { try { fs.unlinkSync(p); } catch { fs.rmdirSync(p); } } } catch {} }
@@ -43,13 +43,14 @@ export async function gate(run, team, link) {
     for (const f of c.files) if (!inScope(f, run.scope)) issues.push(`outside the scope: ${f}`);
     if (run.role === 'tester') for (const f of c.files) if (!isTestFile(f)) issues.push(`the tester changed a file that is no test: ${f}`);
     if (run.role !== 'tester') { const old = git(dir, ['diff', '--name-only', '--no-renames', '--diff-filter=MD', run.base]).lines.filter(isTestFile); if (old.length) notes.push(`existing tests were changed or deleted - read this diff: ${old.join(', ')}`); }
-    if (c.files.length) for (const cmd of run.checks) {
-      const r = await shell(cmd, dir, team.limits.checkMinutes); checks.push({ cmd, code: r.code, tail: r.code ? excerpt(r.out) : [] });
+    for (const f of c.files) if (secretName(f) && !inScope(f, team.visible || [])) issues.push(`a file that may hold secrets was made or changed: ${f}`);
+    if (c.files.length) { show(dir, run.hidden || []); const lent = lend(run.root, dir), mask = masker(dir, [...(run.hidden || []), ...lent]); try { for (const cmd of run.checks) {
+      const r = await shell(cmd, dir, team.limits.checkMinutes); checks.push({ cmd, code: r.code, tail: r.code ? excerpt(mask(r.out)) : [] });
       if (r.code) {
         const b = await atCommit(run.root, run.base, link, (d) => shell(cmd, d, team.limits.checkMinutes));
         issues.push(`check failed (exit ${r.code}): ${cmd}${b.code ? ' - it also fails WITHOUT this change' : ''}`);
       }
-    }
+    } } finally { takeBack(dir, lent); if (run.hidden?.length) hide(dir, team.visible); } }
   }
   if (checks.length) {      // files that the checks themselves produced (caches, reports) are not the agent's work
     const after = changedFiles(dir, run.base), extra = after.files.filter((f) => !c.files.includes(f)); if (!after.ok) issues.push(`cannot read the changes after the checks: ${cut(after.err)}`);
