@@ -17,5 +17,7 @@ function real(name, v) {
 }
 // soft = false for test files: the passwords in there are made up nearly always, and everybody would learn to click the warning away
 export function seen(t, soft = true) { return ONE.test(t) || (soft && ([...t.matchAll(URL_PW)].some((m) => !sample(m[2], m[3], m[4])) || [...t.matchAll(ASSIGN)].some((m) => real(m[2], m[6])))); }
-export const blackOut = (t) => t.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*-----|$)/g, '[hidden]').replace(hard('g', HARD.replace(/\{(\d+)\}/g, '{$1,}')), '[hidden]')
+// a private key without its end: only the lines that look like a key go, never the rest of a report
+const PEM = /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:[A-Za-z0-9+/=\s\\:,-]{0,8000}?-----END [A-Z ]{0,40}-----|(?:(?:\s|\\+[nr])*[A-Za-z0-9+/=]{20,})*)/g;
+export const blackOut = (t) => t.replace(PEM, '[hidden]').replace(hard('g', HARD.replace(/\{(\d+)\}/g, '{$1,}')), '[hidden]')
   .replace(URL_PW, (m, a, user, pw, host) => (sample(user, pw, host) ? m : `${a}[hidden]`)).replace(ASSIGN, (m, a, name, x, y, q, v) => (real(name, v ?? '') ? `${a}${q}[hidden]` : m));

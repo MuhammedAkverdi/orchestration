@@ -257,10 +257,12 @@ test('every kind of key is seen and blacked out; examples and names are not', as
     { A.ok(!seen(t), t); A.equal(blackOut(t), t); }
 });
 test('no pattern hangs on a very long line', async () => {
-  const { seen, blackOut } = await import('../skills/orchestration/scripts/lib/keys.mjs'); for (const x of ['eyJ-', 'eyJ', `eyJ${'a'.repeat(12)}.eyJ-`, 'token:"', 'a1://b:', 'sk-', '-----BEGIN ', 'SG.', 'password ', "pwd='x1", 'a']) { const t = x.repeat(3e5 / x.length), b = Date.now(); seen(t); blackOut(t); A.ok(Date.now() - b < 5000, `${x.slice(0, 20)}: ${Date.now() - b} ms`); }
+  const { seen, blackOut } = await import('../skills/orchestration/scripts/lib/keys.mjs'); for (const x of [`${j('-----BEGIN ', 'PRIVATE KEY-----')}`, 'eyJ-', 'eyJ', `eyJ${'a'.repeat(12)}.eyJ-`, 'token:"', 'a1://b:', 'sk-', '-----BEGIN ', 'SG.', 'password ', "pwd='x1", 'a']) { const t = x.repeat(3e5 / x.length), b = Date.now(); seen(t); blackOut(t); A.ok(Date.now() - b < 5000, `${x.slice(0, 20)}: ${Date.now() - b} ms`); }
 });
 test('output is blacked out', async () => {
   const { masker } = await import('../skills/orchestration/scripts/lib/secrets.mjs'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'ekip-m-')); fs.writeFileSync(path.join(d, '.env'), 'PIN=1234\nexport URL="postgres://u:pw@h/db" # main\nMODE=test\nK=ab\n{"x": "jsonvalue"},\n'); const m = masker(d, ['.env', 'gone']), long = `sk_live_${'a1'.repeat(20)}`;
+  const e = masker(d, [], { DB_PASSWORD: 'Ab1!x7', X_TOKEN: 'a"b\\c9', A_TOKEN: 'true', PWD: '/home/ali' }); A.equal(e('{"m":"Ab1!x7"} true /home/ali'), '{"m":"[hidden]"} true /home/ali'); A.equal(e(JSON.stringify({ m: 'a"b\\c9' })), '{"m":"[hidden]"}');
+  const begin = j('-----BEGIN RSA ', 'PRIVATE KEY-----'); A.equal(m(`BLOCKER id.pem:1 holds ${begin} in the test.\nMore text here\nVERDICT: FAIL`), 'BLOCKER id.pem:1 holds [hidden] in the test.\nMore text here\nVERDICT: FAIL'); A.equal(m(`${begin}\n${'Ab1+'.repeat(16)}\n${'Cd2/'.repeat(16)}\nend.`), '[hidden]\nend.');
   A.equal(m(`pin 1234 but 12345, postgres://u:pw@h/db in test ab ${long}!`), 'pin [hidden] but 12345, [hidden] in test ab [hidden]!'); A.doesNotMatch(m(['BEGIN', 'END'].map((x) => `-----${x} RSA PRIVATE KEY-----`).join('\nMIIBody\n')), /MIIBody/); fs.rmSync(d, { recursive: true });
 });
 test('each tool keeps the variables of its own login, no others', async () => {

@@ -44,7 +44,8 @@ export function agentEnv(env, keep = []) {
 }
 // a failing check may print what it read: the values of those files and variables (and anything that looks like a key) are blacked out before the text is stored, shown or given to an agent
 export function masker(dir, files, env = process.env) {
-  const v = new Set(Object.entries(env).filter(([n, x]) => x?.length >= 8 && secretVar(n, x)).map(([, x]) => x)); for (const f of files) try { for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/)) { const x = l.trim(), m = /^[^=:]{1,80}[=:]\s*(.+?),?$/.exec(x); const bare = (s) => s?.trim().replace(/^["']|["']$/g, ''); for (const s of [bare(m?.[1]), bare(m?.[1].replace(/\s+#.*$/, '')), x.length >= 20 && x]) if (s && s.length >= 4 && !/^(true|false|null|none|test|info|debug|error|warn|admin|root|development|production|localhost)$/i.test(s)) v.add(s); } } catch {}
+  const v = new Set(), add = (s) => { if (s && s.length >= 4 && !/^(true|false|null|none|test|info|debug|error|warn|admin|root|development|production|localhost)$/i.test(s)) { v.add(s); v.add(JSON.stringify(s).slice(1, -1)); } };
+  for (const [n, x] of Object.entries(env)) if (secretVar(n, x)) add(x); for (const f of files) try { for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/)) { const x = l.trim(), m = /^[^=:]{1,80}[=:]\s*(.+?),?$/.exec(x); const bare = (s) => s?.trim().replace(/^["']|["']$/g, ''); for (const s of [bare(m?.[1]), bare(m?.[1].replace(/\s+#.*$/, '')), x.length >= 20 && x]) add(s); } } catch {}
   const l = [...v].sort((a, b) => b.length - a.length);
   const word = (x) => new RegExp(`(?<!\\w)${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'g'); return (t) => blackOut(l.reduce((s, x) => (x.length < 6 ? s.replace(word(x), '[hidden]') : s.replaceAll(x, '[hidden]')), t));
 }
