@@ -1,7 +1,7 @@
 // One agent run: worktree -> prompt -> tool -> budgets -> gate -> commit. State lives in .ekip/runs/<name>/run.json.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import readline from 'node:readline';
 import { ADAPTERS, classify } from './adapters.mjs'; import { ROLES, loadTeam, parseSpec, independence, limitKey, envOf, host } from './team.mjs'; import { gate, mainPrint, dropWorktree } from './gate.mjs';
-import { lessonsFor, handedOut, incident } from './learn.mjs'; import { hide, keysAt, outsideGit, takeBack, agentEnv } from './secrets.mjs'; import { git, gitMust, fail, readJson, writeJson, writeText, home, sha1, cut, findBin, command, killTree, alive, sleep, locked, updateJson, WIN } from './util.mjs';
+import { lessonsFor, handedOut, incident } from './learn.mjs'; import { hide, keysAt, outsideGit, takeBack, agentEnv, masker } from './secrets.mjs'; import { git, gitMust, fail, readJson, writeJson, writeText, home, sha1, cut, findBin, command, killTree, alive, sleep, locked, updateJson, WIN } from './util.mjs';
 
 const TASK = '.ekip-task.md';      // only for tools that cannot take a long prompt; in the agent's own folder, so it sees no path to other runs
 export const runDir = (root, n) => path.join(root, '.ekip', 'runs', n), runFile = (root, n) => path.join(runDir(root, n), 'run.json');
@@ -95,10 +95,10 @@ export function engine(r, text, rd, limits, onStep = () => {}, onPid = () => {})
     const s = parseSpec(r.spec), a = ADAPTERS[s.tool], x = a.start({ prompt: text, model: s.model, effort: s.effort, write: r.write, commands: r.checks, runDir: rd, minutes: r.minutes });
     const [bin, args, so] = command(findBin(a.bin), x.args), log = fs.createWriteStream(path.join(rd, 'log.jsonl')), t0 = Date.now();
     const c = spawn(bin, args, { ...so, cwd: r.dir, env: { ...agentEnv(envOf(r.spec), a.keeps?.(process.env)).env, ...x.env }, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
-    onPid(c.pid); const z = { steps: 0, text: '', ok: false, fatal: null, until: null, stop: null, denied: [], usage: { new: 0, cached: 0, out: 0 }, plain: [] }; let last = Date.now(), err = '', same = 0, deny = 0;
+    onPid(c.pid); const z = { steps: 0, text: '', ok: false, fatal: null, until: null, stop: null, denied: [], usage: { new: 0, cached: 0, out: 0 }, plain: [] }; let last = Date.now(), err = '', same = 0, deny = 0; const mask = masker(r.dir, []);      // what an agent or its tool prints is stored without keys
     const stop = (state, why) => { if (!z.stop) { z.stop = [state, why]; killTree(c.pid); } };
     const line = (l) => {
-      last = Date.now(); log.write(l + '\n'); let o; try { o = JSON.parse(l); } catch { if (l.trim()) z.plain.push(l); if (z.plain.length > 60) z.plain.shift(); return; }
+      last = Date.now(); log.write(mask(l) + '\n'); let o; try { o = JSON.parse(l); } catch { if (l.trim()) z.plain.push(l); if (z.plain.length > 60) z.plain.shift(); return; }
       if (!o || typeof o !== 'object') return;
       for (const e of a.parse(o)) {
         if (e.step) { z.steps++; onStep(e.step); if (e.step !== 'text') deny = 0; if (z.steps > limits.steps) stop('budget', `more than ${limits.steps} steps - the task is too big or the brief misses something`); }
@@ -116,7 +116,8 @@ export function engine(r, text, rd, limits, onStep = () => {}, onPid = () => {})
     const t = setInterval(() => { if (Date.now() - t0 > r.minutes * 60000) stop('timeout', `more than ${r.minutes} minutes`); else if (Date.now() - last > idle * 60000) stop('timeout', `silent for ${idle} minutes`); }, 2000);
     const end = (code) => { clearInterval(t); log.end(); z.seconds = Math.round((Date.now() - t0) / 1000); z.code = code;
       if (z.stop) [z.state, z.reason] = z.stop; else if (z.ok && !z.fatal) z.state = 'done';
-      else { const why = [z.fatal, ...z.plain.slice(-25)].filter(Boolean).join('\n'); z.state = classify(why); z.reason = cut(z.fatal || z.plain.findLast((l) => /error|fail|denied|invalid|unknown|required/i.test(l)) || z.plain.at(-1) || `exit code ${code}, no result`, 500); }
+      else { const why = [z.fatal, ...z.plain.slice(-25)].filter(Boolean).join('\n'); z.state = classify(why); z.reason = cut(mask(z.fatal || z.plain.findLast((l) => /error|fail|denied|invalid|unknown|required/i.test(l)) || z.plain.at(-1) || `exit code ${code}, no result`), 500); }
+      z.text = mask(z.text); z.reason &&= mask(z.reason); z.denied = z.denied.map(mask);
       done(z); };
     c.on('error', (e) => { z.fatal = e.message; end(-1); }); c.on('close', end);
   });
@@ -141,7 +142,7 @@ export async function agent(root, name) {      // the detached runner
   const rd = runDir(root, name), r = readJson(runFile(root, name)), team = loadTeam(root, r.lead || undefined), save = () => writeJson(runFile(root, name), r); r.pid = process.pid; save();
   const beat = () => { try { fs.writeFileSync(path.join(rd, 'beat'), ''); } catch {} }; beat(); const bt = setInterval(beat, 4000);
   try {
-    const text = fs.readFileSync(path.join(rd, 'prompt.txt'), 'utf8'), go = (t) => engine(r, t, rd, team.limits, (s) => writeText(path.join(rd, 'live.txt'), `${new Date().toISOString()} ${s}`), (p) => { r.toolPid = p; save(); });
+    const text = fs.readFileSync(path.join(rd, 'prompt.txt'), 'utf8'), go = (t) => engine(r, t, rd, team.limits, (s) => writeText(path.join(rd, 'live.txt'), `${new Date().toISOString()} ${cut(s, 80)}`), (p) => { r.toolPid = p; save(); });
     let z = await go(text);
     if (!r.write && z.state === 'denied') {      // seen: a reading agent tries "node --test" after a few seconds and the tool ends the whole run
       const a = z; z = await go(`${text}\n\nYour first attempt ended without a result: ${cut(a.denied.at(-1) || a.reason, 200)}. ${ADAPTERS[parseSpec(r.spec).tool].shell ? 'Use commands only to read and search.' : NOSHELL} Work out results by reading.`); for (const x of ['new', 'cached', 'out']) z.usage[x] += a.usage[x]; z.seconds += a.seconds; z.steps += a.steps; z.denied.unshift(...a.denied);
