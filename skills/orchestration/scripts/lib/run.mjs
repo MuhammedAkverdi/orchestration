@@ -1,13 +1,13 @@
 // One agent run: worktree -> prompt -> tool -> budgets -> gate -> commit. State lives in .ekip/runs/<name>/run.json.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import readline from 'node:readline';
-import { ADAPTERS, classify } from './adapters.mjs'; import { ROLES, loadTeam, parseSpec, independence, limitKey, envOf } from './team.mjs'; import { gate, mainPrint, dropWorktree } from './gate.mjs';
-import { git, gitMust, fail, readJson, writeJson, writeText, home, sha1, cut, findBin, command, killTree, alive, sleep, locked, updateJson, WIN } from './util.mjs';
+import { ADAPTERS, classify } from './adapters.mjs'; import { ROLES, loadTeam, parseSpec, independence, limitKey, envOf, host } from './team.mjs'; import { gate, mainPrint, dropWorktree } from './gate.mjs';
+import { lessonsFor, handedOut, incident } from './learn.mjs'; import { git, gitMust, fail, readJson, writeJson, writeText, home, sha1, cut, findBin, command, killTree, alive, sleep, locked, updateJson, WIN } from './util.mjs';
 
 const TASK = '.ekip-task.md';      // only for tools that cannot take a long prompt; in the agent's own folder, so it sees no path to other runs
 export const runDir = (root, n) => path.join(root, '.ekip', 'runs', n), runFile = (root, n) => path.join(runDir(root, n), 'run.json');
 export function getRun(root, n) {
   const r = readJson(runFile(root, n)); if (!r) fail(`no run "${n}" (see: status)`);
-  if (r.state === 'running' && !breathing(root, n, r)) { r.state = 'crashed'; r.reason = 'the runner is gone (computer restarted?)'; writeJson(runFile(root, n), r); }
+  if (r.state === 'running' && !breathing(root, n, r)) { r.state = 'crashed'; r.reason = 'the runner is gone (computer restarted?)'; r.ended = new Date().toISOString(); writeJson(runFile(root, n), r); }
   return r;
 }
 // the runner touches a file every few seconds; a process number alone proves nothing after a restart
@@ -31,7 +31,8 @@ export function pickMember(root, team, role, { not = [] } = {}) {
   return { spec: null, why };
 }
 
-function prompt(r, brief, files) {
+const NOSHELL = 'No shell command in this run, also not for tests or git, even when the task above names one: the program has run the checks already. One attempt ends the run without a result.';
+function prompt(r, brief, files, rules) {
   const sh = ADAPTERS[parseSpec(r.spec).tool].shell;
   const p = [`You are the ${r.role} in a small team led by another AI. Your job: this role ${ROLES[r.role].what}. The project root is your current directory. Paths are relative to it.`,
     'Work alone in this session: no subagents, no background tasks, and never end your turn to wait for something. A command that is still running: wait for its result in the same turn.'];
@@ -45,16 +46,17 @@ function prompt(r, brief, files) {
   if (r.role === 'auditor') p.push('You do not know who wrote this and you get no report from the author. Look for real defects: wrong results, missed requirements, broken edge cases, security, tests that prove nothing. Every finding needs file:line and a concrete input that goes wrong. No style remarks. Sort the findings: BLOCKER = a stated requirement is broken, or wrong results, lost data or a security hole with an input that can happen in normal use. MINOR = everything else (exotic inputs, missing extra tests, taste). FAIL only with at least one BLOCKER; with MINOR findings alone it is PASS. If you find nothing, say what you checked.');
   if (r.role === 'referee') p.push('Two sides disagree. First write the general rule that the task and its sources demand, then apply it. Do not split the difference.');
   if (r.role === 'researcher') p.push('Mark every statement as checked (with file:line or link you really opened) or as a guess.');
+  if (rules.length) p.push(`Lessons from earlier mistakes in this work (hints: the task and the rules above win):\n${rules.map((x) => `- ${x.rule}`).join('\n')}`);
   if (files) p.push(`Project files: ${files}`);
   p.push('Keep output small: read big files by line ranges, print only summaries and failing lines.');
   const head = { auditor: 'VERDICT: <PASS or FAIL - one word, in English; this line is required>\n', referee: 'DECISION: <one sentence>\n' }[r.role] || '';
   p.push(`Finish by printing your report in exactly this form (at most 30 short lines, in the language of the task):\nBEGIN_REPORT\n${head}<what you did or found; commands with results; open questions>\nEND_REPORT`);
-  return `${p.join('\n')}\n\n=== TASK ===\n${brief.trim()}\n`;
+  return `${p.join('\n')}\n\n=== TASK ===\n${brief.trim()}\n${r.write || sh ? '' : `\n=== REMINDER ===\n${NOSHELL}\n`}`;
 }
 
 export const start = (root, o) => locked(path.join(root, '.ekip', 'start'), () => begin(root, o));      // two starts at once must see each other
-function begin(root, o) {      // o: name role brief scope checks title from(existing dir) spec base audits
-  const team = loadTeam(root), role = ROLES[o.role] || fail(`unknown role "${o.role}" - use ${Object.keys(ROLES).join(', ')}`);
+function begin(root, o) {      // o: name role brief scope checks title from(existing dir) spec base audits lead
+  const lead = o.lead || host(), team = loadTeam(root, lead), role = ROLES[o.role] || fail(`unknown role "${o.role}" - use ${Object.keys(ROLES).join(', ')}`);
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(o.name)) fail('task names: small letters, digits and "-", at most 40 characters');
   if (fs.existsSync(runFile(root, o.name)) && !o.again) fail(`"${o.name}" exists already - use "resume ${o.name}" or another name`);
   const live = allRuns(root).filter((r) => r.state === 'running' && r.name !== o.name), same = live.filter((r) => r.write === role.write), max = role.write ? team.maxParallel : 8; if (same.length >= max) fail(`${same.length} agent(s) running, the limit is ${max}${role.write ? ' (setup --parallel N)' : ''}: ${same.map((r) => r.name).join(', ')} - wait first`);
@@ -70,9 +72,9 @@ function begin(root, o) {      // o: name role brief scope checks title from(exi
     git(root, ['worktree', 'prune']); gitMust(root, role.write ? (old ? ['worktree', 'add', '--quiet', dir, branch] : ['worktree', 'add', '--quiet', '-b', branch, dir, base]) : ['worktree', 'add', '--quiet', '--detach', dir, base], 'worktree'); linkDeps(root, dir);
   }
   const fl = git(dir, ['ls-files', '-co', '--exclude-standard']).lines, list = fl.length <= 150 && fl.join(', ').length < 5000 ? fl.join(', ') : '';
-  const r = { name: o.name, role: o.role, write: role.write, title: o.title || o.name, spec: s.spec, state: 'running', verdict: null, reason: null, root, dir, branch: role.write ? `ekip/${o.name}` : null, base, scope: o.scope || [], checks: o.checks || (role.write ? team.checks : []),
-    target: o.target || null, independence: o.author ? independence(o.author, s.spec) : null, attempt: (old?.attempt || 0) + 1, started: new Date().toISOString(), audits: old?.audits || [], mainPrint: mainPrint(root), minutes: o.minutes || team.limits.minutes };
-  writeText(path.join(rd, 'brief.md'), o.brief); let text = prompt(r, o.brief, list);
+  const r = { name: o.name, role: o.role, lead, write: role.write, title: o.title || o.name, spec: s.spec, state: 'running', verdict: null, reason: null, root, dir, branch: role.write ? `ekip/${o.name}` : null, base, scope: o.scope || [], checks: o.checks || (role.write ? team.checks : []),
+    target: o.target || null, independence: o.author ? independence(o.author, s.spec) : null, fixed: !!o.spec, attempt: (old?.attempt || 0) + 1, started: new Date().toISOString(), audits: old?.audits || [], mainPrint: mainPrint(root), minutes: o.minutes || team.limits.minutes };
+  writeText(path.join(rd, 'brief.md'), o.brief); const rules = lessonsFor(root, o.role, o.target ? getRun(root, o.target).files || [] : r.scope); r.lessons = rules.map((x) => x.id); handedOut(root, r.lessons); let text = prompt(r, o.brief, list, rules);
   if (a.maxPrompt && text.length > a.maxPrompt) { writeText(path.join(dir, TASK), text); text = `Read the file ${TASK} in your current directory completely (by line ranges if it is long) and carry out exactly what it says.`; }
   writeText(path.join(rd, 'prompt.txt'), text); for (const x of ['report.md', 'beat', 'live.txt']) fs.rmSync(path.join(rd, x), { force: true }); writeJson(runFile(root, o.name), r);
   const p = spawn(process.execPath, [process.argv[1], '_agent', root, o.name], { cwd: root, detached: true, stdio: 'ignore', windowsHide: true }); p.unref();      // the runner writes its own pid: from here on only it changes run.json
@@ -121,16 +123,28 @@ export function opinion(t) {
   const v = l.map((x) => get(x, 'VERDICT')).filter(Boolean), one = v.length ? v : [get(l[0] || '', '(?:RESULT|CONCLUSION|DECISION|SONUÇ|KARAR|HÜKÜM|DENETİM SONUCU|ERGEBNIS|URTEIL|RÉSULTAT|RESULTADO|VEREDICTO)')].filter(Boolean); return new Set(one).size === 1 ? one[0] : 'none';
 }
 
+// What went wrong, as the program saw it. A limit, a login or a crash is no mistake of the agent; a check that fails without the change too is none either.
+function noteMistakes(root, r, state, g, report) {
+  if (['denied', 'loop', 'budget', 'timeout'].includes(state)) return incident(root, r, state, r.reason); if (state !== 'done') return;
+  if (r.role === 'auditor' && r.target && opinion(report) === 'fail') { const t = readJson(runFile(root, r.target)); incident(root, t, 'audit', report.split('\n').find((l) => /BLOCKER/i.test(l) && !/^\W*VERDICT/i.test(l)) || report.split('\n').slice(1).join(' ')); }
+  if (g.verdict !== 'fail') return; const own = g.checks.find((c) => c.code), scope = g.issues.filter((x) => /^(outside the scope|the tester changed)/.test(x));
+  if (scope.length) incident(root, r, 'scope', scope.join('; ')); if (g.issues.includes('nothing was changed')) incident(root, r, 'empty', 'it ended without a change'); if (g.issues.some((x) => x.startsWith('a read-only role'))) incident(root, r, 'readonly', g.issues[0]);
+  if (own && g.issues.some((x) => x.startsWith('check failed') && !x.includes('WITHOUT this change'))) incident(root, r, 'check', `${own.cmd}: ${own.tail[0] || `exit ${own.code}`}`);
+}
 export async function agent(root, name) {      // the detached runner
-  const team = loadTeam(root), rd = runDir(root, name), r = readJson(runFile(root, name)), save = () => writeJson(runFile(root, name), r); r.pid = process.pid; save();
+  const rd = runDir(root, name), r = readJson(runFile(root, name)), team = loadTeam(root, r.lead || undefined), save = () => writeJson(runFile(root, name), r); r.pid = process.pid; save();
   const beat = () => { try { fs.writeFileSync(path.join(rd, 'beat'), ''); } catch {} }; beat(); const bt = setInterval(beat, 4000);
   try {
-    const z = await engine(r, fs.readFileSync(path.join(rd, 'prompt.txt'), 'utf8'), rd, team.limits, (s) => writeText(path.join(rd, 'live.txt'), `${new Date().toISOString()} ${s}`), (p) => { r.toolPid = p; save(); });
+    const text = fs.readFileSync(path.join(rd, 'prompt.txt'), 'utf8'), go = (t) => engine(r, t, rd, team.limits, (s) => writeText(path.join(rd, 'live.txt'), `${new Date().toISOString()} ${s}`), (p) => { r.toolPid = p; save(); });
+    let z = await go(text);
+    if (!r.write && z.state === 'denied') {      // seen: a reading agent tries "node --test" after a few seconds and the tool ends the whole run
+      const a = z; z = await go(`${text}\n\nYour first attempt ended without a result: ${cut(a.denied.at(-1) || a.reason, 200)}. ${ADAPTERS[parseSpec(r.spec).tool].shell ? 'Use commands only to read and search.' : NOSHELL} Work out results by reading.`); for (const x of ['new', 'cached', 'out']) z.usage[x] += a.usage[x]; z.seconds += a.seconds; z.steps += a.steps; z.denied.unshift(...a.denied);
+    }
     delete r.toolPid; fs.rmSync(path.join(r.dir, TASK), { force: true });
     const m = /^\s*BEGIN_REPORT\s*\n([\s\S]*?)\n\s*END_REPORT/m.exec(z.text), claim = (m ? m[1] : z.text).trim(); let report = claim;
     if (r.role === 'auditor' && z.state === 'done' && report && opinion(report) === 'none') {      // seen: some models forget the verdict line - ask once, only for that line
       const vd = path.join(rd, 'verdict'); fs.mkdirSync(vd, { recursive: true }); const v = await engine({ ...r, minutes: 3 }, `You audited a code change. This is your own report:\n\n${report}\n\nRead no files. Give the verdict that follows from this report: FAIL if it names at least one BLOCKER (a stated requirement is broken, or wrong results, lost data or a security hole in normal use), else PASS. Answer with exactly one line: VERDICT: PASS or VERDICT: FAIL`, vd, team.limits);
-      if (v.state === 'done' && opinion(v.text) !== 'none') report = `VERDICT: ${opinion(v.text).toUpperCase()}   (asked for separately)\n${report}`; for (const x of ['new', 'cached', 'out']) z.usage[x] += v.usage[x]; z.seconds += v.seconds;
+      if (v.state === 'done' && opinion(v.text) !== 'none') report = `VERDICT: ${opinion(v.text).toUpperCase()}   (asked for separately)\n${report.replace(/^([\s#*>-]*)(VERDICT)/gim, '$1(before) $2')}`; for (const x of ['new', 'cached', 'out']) z.usage[x] += v.usage[x]; z.seconds += v.seconds;
     }
     if (report) writeText(path.join(rd, 'report.md'), report + '\n');
     Object.assign(r, { usage: z.usage, steps: z.steps, seconds: z.seconds, denied: z.denied.slice(0, 5), reason: z.reason || null }); let state = z.state;
@@ -142,6 +156,7 @@ export async function agent(root, name) {      // the detached runner
       const add = git(r.dir, ['add', '-A', '--', ...g.files]), com = git(r.dir, ['diff', '--cached', '--quiet']).ok ? { ok: true } : git(r.dir, [...identity(r.dir), 'commit', '-q', '-m', `ekip(${r.name}): ${r.title}`]);
       if (!add.ok || !com.ok) { r.verdict = 'fail'; r.issues = [`could not commit: ${cut(add.err || com.err || com.out, 400)}`]; } else r.commit = git(r.dir, ['rev-parse', 'HEAD']).out.trim();
     }
+    try { noteMistakes(root, r, state, g, report); } catch {}      // bookkeeping must never break a run
     if (r.role === 'auditor' && state === 'done') { r.opinion = opinion(report); if (r.target) updateJson(runFile(root, r.target), null, (t) => t.audits.push({ run: r.name, sha: r.base, opinion: r.opinion, by: r.spec, independence: r.independence, gate: r.verdict })); }
     r.state = state;
   } catch (e) { r.state = 'crashed'; r.reason = cut(e.stack || e.message, 600); }
@@ -149,6 +164,7 @@ export async function agent(root, name) {      // the detached runner
   delete r.phase; r.ended = new Date().toISOString(); save();
 }
 export async function wait(root, names, max) {
-  const before = new Set(allRuns(root).filter((r) => r.state === 'running').map((r) => r.name));      // no names: back as soon as one of the running agents has ended
-  const t = Date.now() + max * 1000; for (;;) { const l = (names.length ? names.map((n) => getRun(root, n)) : allRuns(root)), run = l.filter((r) => r.state === 'running'); if (!run.length || (!names.length && run.length < before.size)) return l; if (Date.now() > t) return l; await sleep(700); }
+  const mine = (r) => !r.lead || !host() || r.lead === host();      // without names: only the agents of this lead
+  const before = new Set(allRuns(root).filter((r) => r.state === 'running' && mine(r)).map((r) => r.name));      // no names: back as soon as one of the running agents has ended
+  const t = Date.now() + max * 1000; for (;;) { const l = (names.length ? names.map((n) => getRun(root, n)) : allRuns(root).filter(mine)), run = l.filter((r) => r.state === 'running'); if (!run.length || (!names.length && run.length < before.size)) return l; if (Date.now() > t) return l; await sleep(700); }
 }

@@ -53,10 +53,24 @@ export function suggest(found, main, lead) {
 // provider > model > session: how much a reviewer differs from the author
 export function independence(a, b) { const x = parseSpec(a), y = parseSpec(b); if (provider(x.tool, x.model) !== provider(y.tool, y.model)) return 'provider'; return x.model !== y.model ? 'model' : 'session'; }
 
-export const teamFile = (root) => path.join(root, '.ekip', 'team.json');
-export function loadTeam(root) { const t = readJson(teamFile(root)); if (!t) fail('no team yet: run "setup" first (see SKILL.md, step 1)'); t.limits = { ...LIMITS, ...t.limits }; for (const r of Object.keys(t.roles)) t.roles[r] = t.roles[r].map((g) => [g].flat()); return t; }
+// Every lead tool has its own team: the person can use one team in Claude Code and another one in Antigravity.
+// project: .ekip/teams/<lead>.json, computer: ~/.ekip/teams/<lead>.json. The files without a tool name are shared by all tools (also: made by version 0.2).
+const named = (dir, lead, shared) => (lead ? path.join(dir, 'teams', `${lead}.json`) : path.join(dir, shared));
+export const teamFile = (root, lead) => named(path.join(root, '.ekip'), lead, 'team.json');
+export const defaultFile = (lead) => named(home(), lead, 'default-team.json');
+export const otherTeams = (root, lead) => Object.keys(ADAPTERS).filter((x) => x !== lead && readJson(teamFile(root, x)));
+export const defaultTeam = (lead) => { const own = lead && readJson(defaultFile(lead)), t = own || readJson(defaultFile()); return t ? { ...t, shared: !own } : null; };
+export function findTeam(root, lead) {      // own team, else the shared one
+  const own = lead && readJson(teamFile(root, lead)), t = own || readJson(teamFile(root)); if (!t) return null;
+  return own ? t : { ...t, lead: lead || t.lead, shared: true };
+}
+export function loadTeam(root, lead = host()) {
+  const o = otherTeams(root, lead), t = findTeam(root, lead) || (!lead && o.length === 1 ? readJson(teamFile(root, o[0])) : null);
+  if (!t) fail(o.length ? `no team for ${lead || 'this tool'} in this project yet (${o.join(' and ')} has one). Ask the person: the same team here (setup --like ${o[0]}) or an own one (SKILL.md, step 1)?` : 'no team yet: run "setup" first (see SKILL.md, step 1)');
+  t.limits = { ...LIMITS, ...t.limits }; for (const r of Object.keys(t.roles)) t.roles[r] = t.roles[r].map((g) => [g].flat()); return t;
+}
 export const slotsOf = (group) => group.reduce((n, s) => n + parseSpec(s).slots, 0);
-export function saveTeam(root, t) {
+export function saveTeam(root, t, forAll) {
   for (const r of Object.keys(ROLES)) { if (!t.roles[r]?.length) fail(`role "${r}" has nobody - give --${r} tool:model`); t.roles[r] = t.roles[r].map((g) => [g].flat().map((s) => parseSpec(s).full)); }
-  writeJson(teamFile(root), t); return t;
+  const { shared, ...x } = t; writeJson(teamFile(root, forAll ? null : t.lead), x); return { ...x, shared: !!forAll };      // a change to the shared team becomes the own team of this tool, the other tools keep theirs
 }

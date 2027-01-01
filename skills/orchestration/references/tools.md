@@ -17,10 +17,13 @@ A team member is written `tool@account:model:effort*2`. Only the tool is needed 
 | `login missing` / state `auth` | not logged in | the person runs `claude`, `codex login`, `agy login` or `gemini` once |
 | state `model` | this account may not use that model | `detect`, then `role <role>=...` |
 | state `limited` | quota or server limit; the login rests for that company's models | `resume` takes the next member or the reserve; or wait |
+| `no team for ... in this project yet` | every lead tool has its own team | ask: the same one (`setup --like <tool>`), or an own one? |
 | state `budget` / `loop` / `denied` | too many steps, same error, refused commands | smaller task, better brief, add the command with `--check` |
 | `DANGER: it can write in read-only mode` | the tool ignores its read-only switch | never use it as auditor or referee |
 | check fails, "also fails WITHOUT this change" | the project was broken before | repair that first as its own task |
 | `not merged ... conflict` | newer work changed the same lines | new task on the current state; never repair conflicts by guessing |
+
+**Files:** team of each tool `.ekip/teams/<tool>.json` (the default for new projects: `~/.ekip/teams/<tool>.json`); one team for all tools `.ekip/team.json`. Lessons: `.ekip/lessons.md` and `~/.ekip/lessons.md`, at most 20 lines each, an agent gets at most 5 that fit its role and files.
 
 **How strong is the audit?** `provider` (another company) > `model` (same company, other model) > `session` (same model, new session). Small studies of 2026 point the same way: a fresh session beats a second look in the same chat, and a strong model of another company finds errors the first one misses. No reviewer finds everything; tests stay the first proof.
 

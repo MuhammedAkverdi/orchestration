@@ -29,6 +29,8 @@ Open your AI tool in a project and say:
 2. Say what you want done.
 3. It splits the work, starts the agents, checks the result and asks you before anything reaches your branch.
 
+Every tool can have its own team: one in Claude Code, another one in Antigravity, in the same project.
+
 The AI you talk to is the lead. A small worker model with a strong auditor from another company is a good start.
 
 ## Why the result is more reliable
@@ -41,6 +43,25 @@ An AI saying "it works" does not count here.
 - **Merge after your yes.** It is tried and tested in a clean copy first. Nothing is ever pushed.
 
 No reviewer finds everything. Look at important changes yourself.
+
+## It learns from mistakes
+
+When an agent makes a mistake and the repair is proven, the lead writes one short rule into `.ekip/lessons.md`. The next agents with the same kind of work get that rule. The program notices the mistakes (failed tests, a defect found by the auditor), not the AI's own opinion. A rule that does not help is no longer used. You can read, change and delete every line.
+
+## What it costs
+
+Measured on 2027-01-01 with two programming tasks. Every result passed all hidden tests. Few runs, so take it as a direction, not a promise.
+
+| | directly | as a team |
+|---|---|---|
+| **Lead** (Claude Sonnet), medium task | $0.29, 1.5 min | $0.23, 5 min |
+| **Lead** (Claude Sonnet), large task | $0.94, 6 min | $0.22, 10 min |
+| **Worker** (Antigravity, Gemini 4 Neon), medium task | 316k tokens read | 118k |
+| **Worker**, large task | 977k tokens read | 520k |
+
+*2 runs for the medium and 1 run for the large task of the lead, 3 runs each for the worker. The dollar value is what Claude Code reports for the lead alone; the quota of the worker and the auditor comes on top. The worker reads less mostly because it starts without your plugins and long settings.*
+
+So a team saves the quota of your best model and adds a second pair of eyes, but it takes longer. **For a small change it is not worth it**, and the lead should tell you so.
 
 ## Good to know
 
@@ -78,6 +99,9 @@ Ya da yapay zekâna şunu yaz: *"Bu skill'i bana kur: https://github.com/Muhamme
 
 - Her ajan projenin ayrı bir kopyasında çalışır. Sonucu yapay zekânın sözü değil, senin test komutun ve işi kimin yazdığını bilmeyen bir denetçi belirler.
 - Sen "evet" demeden hiçbir şey ana dalına girmez, hiçbir şey internete gönderilmez.
+- Her aracın kendi ekibi olabilir: aynı projede Claude Code başka, Antigravity başka ekip kullanır.
+- Hatadan ders alır: bir hata düzeltilip kanıtlanınca kısa bir kural `.ekip/lessons.md` dosyasına yazılır, sonraki ajanlar bu kuralı alır. Her satırı okuyabilir, değiştirebilir, silebilirsin.
+- Ölçtük (az sayıda denemeyle): büyük işte lider olan Claude, işi tek başına yapmaya göre %76, orta boy işte %22 daha az harcadı; işçinin ve denetçinin kotası bunun dışında, iş de daha uzun sürüyor. Küçük bir değişiklik için ekip kurmaya değmez.
 - Ajanlar senin kotanı harcar. Başka şirketlerin ajanları proje dosyalarını görür; her projede önce sana sorulur.
 - Gemini CLI desteği deneyseldir.
 
