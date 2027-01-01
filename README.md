@@ -75,7 +75,7 @@ So a team saves the quota of your best model and adds a second pair of eyes, but
 
 - **Your quota:** every agent uses your own subscriptions.
 - **Your files:** agents of other companies receive files of the project. You are asked in every project before the first one starts.
-- **Passwords:** files such as `.env`, `*.pem` or `credentials.json` are kept out of the folders of the agents, and a real-looking key inside a normal file stops the start until you decide. This guards against accidents, not against an agent that searches the computer or the git history on purpose.
+- **Passwords:** files such as `.env`, `*.pem` or `credentials.json` are kept out of the folders of the agents. Passwords and keys in the variables of your computer are not handed to them; each tool keeps only what its own login needs. A real-looking key inside a normal file stops the work until you decide about it separately. This guards against accidents, not against an agent that searches the computer or the git history on purpose.
 - **Your logins** stay on your computer. The skill sends nothing anywhere itself and has no telemetry. If you use several accounts, follow the rules of the provider.
 - **Checks run on your computer**, like your own tests, including code an agent has just written.
 
@@ -112,7 +112,7 @@ Ya da yapay zekâna şunu yaz: *"Bu skill'i bana kur: https://github.com/Muhamme
 2. Ekip çalışır, sonuç denetlenir. Birkaç dakika sürer.
 3. Ne değiştiğini ve neyin henüz denenmediğini sade bir dille okursun. Ancak ikinci bir **"evet"** ile projene eklenir. "Geri al" dersen geri alınır.
 
-Ekibi tek tek kendin seçmek istersen *"ekibi ben seçeceğim"* de.
+Boş bir klasör ya da git olmayan bir klasör de olur. Ekibi tek tek kendin seçmek istersen *"ekibi ben seçeceğim"* de.
 
 - Her ajan projenin ayrı bir kopyasında çalışır. Sonucu yapay zekânın sözü değil, senin test komutun ve işi kimin yazdığını bilmeyen bir denetçi belirler.
 - Sen "evet" demeden hiçbir şey ana dalına girmez, hiçbir şey internete gönderilmez.
@@ -126,7 +126,18 @@ Ekibi tek tek kendin seçmek istersen *"ekibi ben seçeceğim"* de.
 İşçi tokenleri: (316k − 118k) / 316k ≈ %63 daha az (orta iş); (977k − 520k) / 977k ≈ %47 daha az (büyük iş).
 
 - Ajanlar senin kotanı harcar. Başka şirketlerin ajanları proje dosyalarını görür; her projede önce sana sorulur.
-- `.env` gibi şifre dosyaları ajanların klasörüne konmaz. Bu, kazaya karşı korur; bilerek arayan bir ajana karşı kesin güvence değildir.
+- `.env`, `*.pem`, `credentials.json` gibi şifre dosyaları ajanların klasörüne konmaz. Bilgisayarının ortam değişkenlerindeki şifre ve anahtarlar da verilmez; her araçta yalnız kendi girişi için gerekenler kalır. Normal bir dosyada gerçeğe benzeyen bir anahtar varsa, sen ayrıca karar verene kadar iş durur. Bu, kazaya karşı korur; bilgisayarı ya da git geçmişini bilerek arayan bir ajana karşı korumaz.
+
+**Test durumu**
+
+| | |
+|---|---|
+| Claude Code, Codex, Antigravity: işçi ve denetçi olarak | gerçek işlerde kullanıldı (Windows) |
+| Claude Code: lider olarak | baştan birleştirmeye kadar gerçek işler |
+| Codex: lider olarak | kurulum çalışıyor; ajan başlatmak için Codex'te senin onayın gerekiyor |
+| Antigravity: lider olarak | skill'i buluyor; henüz baştan sona bir işte kullanılmadı |
+| Gemini CLI | belgelerine bakılarak yazıldı |
+| Windows, Linux, macOS | sahte bir yapay zekâ aracıyla otomatik testler |
 
 ## License
 

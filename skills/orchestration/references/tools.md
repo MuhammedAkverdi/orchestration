@@ -20,6 +20,7 @@ A team member is written `tool@account:model:effort*2`. Only the tool is needed 
 | `no team for ... in this project yet` | every lead tool has its own team | `start` |
 | `this looks like a real password or key` | every agent would see it; the yes to the team is no yes to this | a second, separate question: name the place, never the key. Move it out first (into a `.env` file, commit, they change the key), or they say it is harmless → `setup --keys-ok`. That covers exactly the places they were told; until then no agent starts |
 | a worker says a check failed because `.env` is missing | such files are kept back from agents; the program runs the checks itself with them | nothing, the verdict counts |
+| state `timeout` | silent for too long: a reading agent (auditor, referee, architect, researcher) 5 minutes, with effort `high` or more 8; a worker or tester 8. Or the whole run took more than 30 minutes (`--minutes`) | `go` takes the next auditor by itself; a worker: smaller task, or `resume` |
 | state `budget` / `loop` / `denied` | too many steps, same error, refused commands | smaller task, better brief, add the command with `--check` |
 | `DANGER: it can write in read-only mode` | the tool ignores its read-only switch | never use it as auditor or referee |
 | check fails, "also fails WITHOUT this change" | the project was broken before | repair that first as its own task |
