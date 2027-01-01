@@ -4,8 +4,9 @@ import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'
 
 export function secretName(f) {
   const p = f.replace(/\\/g, '/').toLowerCase(), b = p.split('/').at(-1); if (/[._-](example|sample|template|dist|defaults?|schema)$|[._-](example|sample|template)\.[a-z]+$/.test(b)) return false;
-  return /^\.env(\..+)?$|\.env$|^\.envrc$/.test(b) || /\.(pem|key|p12|pfx|jks|keystore|kdbx|ppk)$/.test(b) || /^id_(rsa|dsa|ecdsa|ed25519)$/.test(b) || /^[._]?(netrc|pgpass|pypirc|git-credentials|htpasswd)$/.test(b)
-    || /^(client_secret.*|service[-_]?account.*|credentials|.*firebase-adminsdk.*)\.json$/.test(b) || /^(secrets?|credentials)\.(json|ya?ml|toml|ini|txt)$/.test(b) || /(^|\/)\.(aws|ssh|gnupg)\//.test(p);
+  return /^\.env(\..+)?$|\.env$|^\.envrc$/.test(b) || /\.(pem|key|p12|pfx|jks|keystore|kdbx|ppk)$/.test(b) || /^id_(rsa|dsa|ecdsa|ed25519)$/.test(b) || /^[._]?(netrc|pgpass|pypirc|git-credentials|htpasswd)$|^\.npmrc$|^\.dockerconfigjson$/.test(b)
+    || /^(client_secret.*|service[-_]?account.*|credentials|.*firebase-adminsdk.*)\.json$/.test(b) || /^(secrets?|credentials)\.(json|ya?ml|toml|ini|txt)$/.test(b) || /(^|\/)\.(aws|ssh|gnupg)\/|(^|\/)\.(kube|docker)\/config(\.json)?$/.test(p)
+    || /^kubeconfig(\.ya?ml)?$|\.kubeconfig$|\.tfvars(\.json)?$|^google-services\.json$|^googleservice-info\.plist$/.test(b) || (/^(auth|token)\.json$/.test(b) && !/(^|\/)(locales?|i18n|l10n|lang(uage)?s?|translations?|messages|schemas?)\//.test(p));      // auth.json is also the usual name of a translation file
 }
 export const secretsIn = (files, visible = []) => files.filter((f) => secretName(f) && !inScope(f, visible));
 // the same pattern for git grep -E and for JavaScript: only shapes that are almost surely real keys
