@@ -61,14 +61,16 @@ export const teamFile = (root, lead) => named(path.join(root, '.ekip'), lead, 't
 export const defaultFile = (lead) => named(home(), lead, 'default-team.json');
 export const otherTeams = (root, lead) => Object.keys(ADAPTERS).filter((x) => x !== lead && readJson(teamFile(root, x)));
 export const defaultTeam = (lead) => { const own = lead && readJson(defaultFile(lead)), t = own || readJson(defaultFile()); return t ? { ...t, shared: !own } : null; };
+// version 0.4.0 took the yes to the team for a yes to the keys it had found: such approvals (team files of version 1) do not count, the person is asked
+export const keysOkOf = (t) => (t?.version >= 2 ? t.keysOk || [] : []);
 export function findTeam(root, lead) {      // own team, else the shared one
   const own = lead && readJson(teamFile(root, lead)), t = own || readJson(teamFile(root)); if (!t) return null;
-  return own ? t : { ...t, lead: lead || t.lead, shared: true };
+  t.keysOk = keysOkOf(t); return own ? t : { ...t, lead: lead || t.lead, shared: true };
 }
 export function loadTeam(root, lead = host()) {
   const o = otherTeams(root, lead), t = findTeam(root, lead) || (!lead && o.length === 1 ? readJson(teamFile(root, o[0])) : null);
   if (!t) fail(o.length ? `no team for ${lead || 'this tool'} in this project yet (${o.join(' and ')} has one). Run "start": it proposes the same team; an own one: references/setup.md` : 'no team yet: run "start" first (see SKILL.md, step 1)');
-  t.limits = { ...LIMITS, ...t.limits }; for (const r of Object.keys(t.roles)) t.roles[r] = t.roles[r].map((g) => [g].flat()); return t;
+  t.keysOk = keysOkOf(t); t.limits = { ...LIMITS, ...t.limits }; for (const r of Object.keys(t.roles)) t.roles[r] = t.roles[r].map((g) => [g].flat()); return t;
 }
 // "agy@a1:gemini-4-neon-medium" -> "Gemini 4 Neon": the name a person knows
 export function nice(spec) {
