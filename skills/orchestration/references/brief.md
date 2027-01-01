@@ -18,6 +18,7 @@
 
 ## Done when
 <tests to write: for each rule one good case and two bad ones; the check command passes>
+<the words a person will see: exactly as in your --step "see ...">
 ```
 
 - The agent knows nothing of your conversation. What is not in the brief does not exist.

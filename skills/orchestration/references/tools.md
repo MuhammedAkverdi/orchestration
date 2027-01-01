@@ -23,6 +23,8 @@ A team member is written `tool@account:model:effort*2`. Only the tool is needed 
 | state `timeout` | silent for too long: a reading agent (auditor, referee, architect, researcher) 5 minutes, with effort `high` or more 8; a worker or tester 8. Or the whole run took more than 30 minutes (`--minutes`) | `go` takes the next auditor by itself; a worker: smaller task, or `resume` |
 | state `budget` / `loop` / `denied` | too many steps, same error, refused commands | smaller task, better brief, add the command with `--check` |
 | `DANGER: it can write in read-only mode` | the tool ignores its read-only switch | never use it as auditor or referee |
+| `the trial did not work` | the steps did not lead to the text that was looked for, or the page has an error | the work is wrong: `resume`; your step is wrong: `try <task> --step ...` ([try.md](try.md)) |
+| `packages ... are not installed` | the project's own start command needs them | ask the person, then install them in the project folder |
 | check fails, "also fails WITHOUT this change" | the project was broken before | repair that first as its own task |
 | `not merged ... conflict` | newer work changed the same lines | new task on the current state; never repair conflicts by guessing |
 

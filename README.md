@@ -31,7 +31,8 @@ Or say at once what you want done: *"let a team add coupon codes to the cart"*.
 
 1. It shows you in a few lines who works, who checks and which companies get your files. You say **yes**. That is the only question.
 2. The team works, the result is checked. This takes a few minutes.
-3. You hear in plain words what is new and what nobody has tried yet. It gets into your project only after your second **yes**. "Undo it" takes it back.
+3. Something with pages is opened in the real browser of your computer and clicked through. You get the address and look at it yourself, running, before it is in your project.
+4. You hear in plain words what is new and what nobody has tried yet. It gets into your project only after your second **yes**. "Undo it" takes it back.
 
 An empty folder or a folder without git is fine too. Want to choose every member, several workers, several accounts? Say *"I want to choose the team myself"*.
 
@@ -45,6 +46,7 @@ An AI saying "it works" does not count here.
 
 - **Own copy for every agent.** Each works in its own git worktree. Your folder stays as it is.
 - **Checks decide.** Your test command and a list of allowed files are checked by the program, not by an AI. Nothing to prove it → `unverified`, never `pass`.
+- **Really used.** The lead writes steps before the work starts ("click Add to cart, see Total: 50"). The program does them in Chrome or Edge, in a clean copy. This is also the proof for projects without tests.
 - **Blind audit.** The auditor sees the task and the change, not who made it and not the author's report. A FAIL cannot be repeated away.
 - **Merge after your yes.** It is tried and tested in a clean copy first. Nothing is ever pushed.
 
@@ -77,7 +79,7 @@ So a team saves the quota of your best model and adds a second pair of eyes, but
 - **Your files:** agents of other companies receive files of the project. You are asked in every project before the first one starts.
 - **Passwords:** files such as `.env`, `*.pem` or `credentials.json` are kept out of the folders of the agents. Passwords and keys in the variables of your computer are not handed to them; each tool keeps only what its own login needs. A real-looking key inside a normal file stops the work until you decide about it separately. This guards against accidents, not against an agent that searches the computer or the git history on purpose.
 - **Your logins** stay on your computer. The skill sends nothing anywhere itself and has no telemetry. If you use several accounts, follow the rules of the provider.
-- **Checks run on your computer**, like your own tests, including code an agent has just written.
+- **Checks and trials run on your computer**, like your own tests, including code an agent has just written. A preview ends after about an hour. Plain pages can be reached only from this computer; if your project's own program answers to the whole network, you are told.
 
 ## State of testing
 
@@ -110,7 +112,8 @@ Ya da yapay zekâna şunu yaz: *"Bu skill'i bana kur: https://github.com/Muhamme
 
 1. Kim çalışacak, kim denetleyecek, dosyaların hangi şirketlere gidecek, birkaç satırda görürsün. **"Evet"** dersin. Tek soru bu.
 2. Ekip çalışır, sonuç denetlenir. Birkaç dakika sürer.
-3. Ne değiştiğini ve neyin henüz denenmediğini sade bir dille okursun. Ancak ikinci bir **"evet"** ile projene eklenir. "Geri al" dersen geri alınır.
+3. Sayfası olan işler bilgisayarındaki gerçek tarayıcıda açılıp tıklanarak denenir. Adresi sana verilir; projene girmeden önce çalışırken kendin bakarsın.
+4. Ne değiştiğini ve neyin henüz denenmediğini sade bir dille okursun. Ancak ikinci bir **"evet"** ile projene eklenir. "Geri al" dersen geri alınır.
 
 Boş bir klasör ya da git olmayan bir klasör de olur. Ekibi tek tek kendin seçmek istersen *"ekibi ben seçeceğim"* de.
 

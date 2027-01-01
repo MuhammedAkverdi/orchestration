@@ -2,6 +2,16 @@
 
 Written from the commit history.
 
+## 0.5.0
+
+See it, then decide
+- A result is really used before anybody is asked: the lead writes steps before the work starts (`--step "click Add to cart" --step "see Total: 50"`), and the program does them in the Chrome or Edge of this computer, in a clean copy. Programs without pages are run and their output is read (`--cmd`). `go` does this before the audit; what does not work stops there.
+- This is also the proof for projects without tests. Only a `see` that was found counts, never what a step has typed itself.
+- `try <task>` shows a finished result running, `try` shows the project as it is now. Plain pages are served to this computer only; for a project with its own `dev` or `start` command that command is used.
+- Before the question "Shall I add it to your project?" the lead gets a list of facts: own tests, what was really used, the second opinion, the address and a picture.
+- `undo` takes a task out of the project again, `redo` brings it back; both are tested in a clean copy first.
+- New guide: `references/try.md`.
+
 ## 0.4.1
 
 Passwords and keys
