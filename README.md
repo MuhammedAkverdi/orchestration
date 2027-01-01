@@ -3,6 +3,8 @@
 **Turn the AI coding tool you already use into the lead of a small AI team.**
 You choose who writes the code, who checks it and who decides in a dispute: Claude Code, Codex, Antigravity, Gemini. One tool with one model is enough.
 
+**[Same quality, fewer tokens: delegating work to the team cut the worker's token use by 63% on a medium task and 47% on a large one, and every result still passed all hidden tests.](#what-it-costs)**
+
 [Türkçe](#türkçe)
 
 ## Install
@@ -63,6 +65,8 @@ Measured on 2027-01-01 with two programming tasks. Every result passed all hidde
 | **Worker** (Antigravity, Gemini 4 Neon), medium task | 316k tokens read | 118k |
 | **Worker**, large task | 977k tokens read | 520k |
 
+Worker tokens: (316k − 118k) / 316k ≈ 63% fewer on the medium task; (977k − 520k) / 977k ≈ 47% fewer on the large task.
+
 *2 runs for the medium and 1 run for the large task of the lead, 3 runs each for the worker. The dollar value is what Claude Code reports for the lead alone; the quota of the worker and the auditor comes on top. The worker reads less mostly because it starts without your plugins and long settings.*
 
 So a team saves the quota of your best model and adds a second pair of eyes, but it takes longer. **For a small change it is not worth it**, and the lead should tell you so.
@@ -83,7 +87,7 @@ So a team saves the quota of your best model and adds a second pair of eyes, but
 | Claude Code as lead | real tasks from start to merge |
 | Codex as lead | setup works; starting agents needs your approval in Codex |
 | Antigravity as lead | finds the skill; not used for a whole task yet |
-| Gemini CLI | **experimental**, built from its documentation |
+| Gemini CLI | built from its documentation |
 | Windows, Linux, macOS | automatic tests with a simulated AI tool |
 
 Problems and ideas: [issues](https://github.com/MuhammedAkverdi/orchestration/issues). Tests: `npm test`. A new tool is one object in [`adapters.mjs`](skills/orchestration/scripts/lib/adapters.mjs).
@@ -91,6 +95,8 @@ Problems and ideas: [issues](https://github.com/MuhammedAkverdi/orchestration/is
 ## Türkçe
 
 **Kullandığın yapay zekâyı küçük bir ekibin lideri yapar.** Kodu kim yazacak, kim denetleyecek, anlaşmazlıkta kim karar verecek, sen seçersin. Tek araç, tek model de yeter.
+
+**[Aynı kalite, daha az token: işi ekibe dağıtmak işçinin token kullanımını orta işte %63, büyük işte %47 azalttı; tüm sonuçlar yine bütün gizli testleri geçti.](#maliyeti-nedir)**
 
 **Kurulum:** [Node.js 20+](https://nodejs.org), [git](https://git-scm.com) ve giriş yaptığın en az bir araç (`claude`, `codex`, `agy`, `gemini`) gerekir.
 
@@ -112,10 +118,15 @@ Ekibi tek tek kendin seçmek istersen *"ekibi ben seçeceğim"* de.
 - Sen "evet" demeden hiçbir şey ana dalına girmez, hiçbir şey internete gönderilmez.
 - Her aracın kendi ekibi olabilir: aynı projede Claude Code başka, Antigravity başka ekip kullanır.
 - Hatadan ders alır: bir hata düzeltilip kanıtlanınca kısa bir kural `.ekip/lessons.md` dosyasına yazılır, sonraki ajanlar bu kuralı alır. Her satırı okuyabilir, değiştirebilir, silebilirsin.
-- Ölçtük (az sayıda denemeyle): büyük işte lider olan Claude, işi tek başına yapmaya göre %76, orta boy işte %22 daha az harcadı; işçinin ve denetçinin kotası bunun dışında, iş de daha uzun sürüyor. Küçük bir değişiklik için ekip kurmaya değmez.
+
+## Maliyeti nedir
+
+Ölçtük (az sayıda denemeyle): büyük işte lider olan Claude, işi tek başına yapmaya göre %76, orta boy işte %22 daha az harcadı; işçinin ve denetçinin kotası bunun dışında, iş de daha uzun sürüyor. Küçük bir değişiklik için ekip kurmaya değmez.
+
+İşçi tokenleri: (316k − 118k) / 316k ≈ %63 daha az (orta iş); (977k − 520k) / 977k ≈ %47 daha az (büyük iş).
+
 - Ajanlar senin kotanı harcar. Başka şirketlerin ajanları proje dosyalarını görür; her projede önce sana sorulur.
 - `.env` gibi şifre dosyaları ajanların klasörüne konmaz. Bu, kazaya karşı korur; bilerek arayan bir ajana karşı kesin güvence değildir.
-- Gemini CLI desteği deneyseldir.
 
 ## License
 

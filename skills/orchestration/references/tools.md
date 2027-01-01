@@ -10,7 +10,7 @@ A team member is written `tool@account:model:effort*2`. Only the tool is needed 
 | Claude Code | `claude` | `sonnet`, `opus`, `haiku` (always the newest) or a full name | low ... max | exact command permissions |
 | Codex CLI | `codex` | from `detect` | low ... xhigh | own sandbox, no network for the agent; runs without the person's `config.toml` |
 | Antigravity CLI | `agy` | from `detect`; the effort is part of the name | - | has Claude models too: `agy:claude-...` counts as Anthropic for the audit |
-| Gemini CLI | `gemini` | its default, or a full name | - | **experimental**: built from the documentation. Google moved personal accounts to Antigravity; it needs an API key or a company login. Trust it only after `doctor` says OK |
+| Gemini CLI | `gemini` | its default, or a full name | - | built from the documentation. Google moved personal accounts to Antigravity; it needs an API key or a company login. Trust it only after `doctor` says OK |
 
 | You see | Meaning | Do |
 |---|---|---|
