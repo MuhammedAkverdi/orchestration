@@ -1,4 +1,6 @@
 import test, { describe } from 'node:test'; import A from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn, spawnSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+// nothing from outside may change a result: our own settings, those of the fake tool, and the marks by which a lead tool is recognised
+for (const n of Object.keys(process.env)) if (/^(EKIP_|FAKE_|Q_|CODEX_|ANTIGRAVITY_|GEMINI_)|^(SWAPPED|AGY_CLI|CLAUDECODE)$/i.test(n)) delete process.env[n];
 const here = path.dirname(fileURLToPath(import.meta.url)), cli = path.join(here, '..', 'skills', 'orchestration', 'scripts', 'ekip.mjs');
 const CHECK = 'node check.cjs';
 function repo(name = 'proje ışık') {      // spaces and non-ASCII letters on purpose
