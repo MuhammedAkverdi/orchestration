@@ -50,6 +50,7 @@ function prompt(r, brief, files, rules) {
   if (files) p.push(`Project files: ${files}`);
   const kept = [...r.hidden, ...outsideGit(r.root)]; if (kept.length) p.push(`Kept back because they may hold passwords or keys: ${cut(kept.join(', '), 400)}. They exist in the real project. ${r.write ? 'A check that fails for you only because one of them is missing is no fault of yours: the team tool runs it again with them. ' : ''}Do not create, search or replace them; when you need to know what is in them, say so in the report.`);
   if (r.write && r.checks.length && agentEnv(process.env).removed.length) p.push('Variables of this computer that hold passwords or keys are not set in your run. A check that fails for you only because of that is no fault of yours: say so, the team tool runs it again with them.');
+  p.push('Only the current files count. Do not read old versions from the git history (git show, git log -p, the .git folder): passwords may be in there. Exception: the task itself names a commit.');
   p.push('Keep output small: read big files by line ranges, print only summaries and failing lines.');
   const head = { auditor: 'VERDICT: <PASS or FAIL - one word, in English; this line is required>\n', referee: 'DECISION: <one sentence>\n' }[r.role] || '';
   p.push(`Finish by printing your report in exactly this form (at most 30 short lines, in the language of the task):\nBEGIN_REPORT\n${head}<what you did or found; commands with results; open questions>\nEND_REPORT`);

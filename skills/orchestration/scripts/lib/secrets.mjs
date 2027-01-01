@@ -19,6 +19,9 @@ export function keysInFiles(dir, files) {
   const l = []; for (const f of files) try { if (secretName(f) || fs.statSync(path.join(dir, f)).size > 1e6) continue; const t = fs.readFileSync(path.join(dir, f), 'utf8'); if (t.includes('\0')) continue; t.split('\n').forEach((x, i) => seen(x, !isTestFile(f)) && l.push(found(f, i + 1, x))); } catch {} return l;
 }
 
+// Password files that were ever committed: taking them out of a folder does not take them out of the history. null = too long to look through
+export function inHistory(root, visible = []) { const r = git(root, ['log', '--all', '--format=', '--name-only', '--no-renames', '--diff-filter=AM', '-z'], { timeout: 6000 }); return r.ok ? secretsIn([...new Set(r.out.split('\0').map((f) => f.trim()).filter(Boolean))], visible) : null; }
+
 // take them out of an agent's folder; git is told not to miss them, so they are neither committed nor deleted in the project
 export function hide(dir, visible) {
   const l = secretsIn(git(dir, ['ls-files', '-z']).out.split('\0').filter(Boolean), visible); if (!l.length) return l;
