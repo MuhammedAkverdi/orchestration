@@ -1,0 +1,43 @@
+# Changelog
+
+Written from the commit history.
+
+## 0.4.1
+
+Passwords and keys
+- Variables of the computer that hold passwords or keys (`*_API_KEY`, `*_TOKEN`, `*SECRET*`, `*PASSWORD*`, `AWS_*` and others) are taken out before an agent starts. Each tool keeps what its own login needs; Codex no longer passes keys on to the commands it runs.
+- `start --yes` no longer approves key-like text. It needs a second, separate yes (`setup --keys-ok`); no agent starts before. Approvals that 0.4.0 gave by itself do not count any more: you are asked again.
+- More file names are kept back: `.npmrc`, `kubeconfig`, `.kube/config`, `*.tfvars`, `google-services.json`, `GoogleService-Info.plist`, `.docker/config.json`, `auth.json`, `token.json`.
+- More kinds of keys are found: GitLab, Google OAuth, SendGrid, JWT, addresses with a password in them, and `password = "..."`. Examples and names are not reported.
+- `start` warns about password files in the git history, and agents are told not to read old versions.
+- What an agent or its tool prints is stored with keys blacked out.
+
+Other
+- The Turkish README has the same information as the English one: empty folders and the state of testing.
+- The README puts the measured token savings first; the cost section in Turkish has its own heading.
+- Gemini CLI no longer carries the label "experimental"; it is still described as built from its documentation.
+- The guide says how long a silent agent is waited for.
+- The tests no longer depend on variables from outside.
+
+## 0.4.0
+
+- `start`: shows who works, who checks and who gets the files; one yes sets everything up, also in an empty folder or one without git.
+- `.env`, keys and credentials are kept out of an agent's folder; the program's own checks can use them, and their values are blacked out in the output.
+- Key-like text in a normal file stops the run until the person decides.
+- A member that cannot work is passed over, the next one goes on.
+- Choosing the team in detail moved to `references/setup.md`.
+
+## 0.3.0
+
+- Every lead tool has its own team (`.ekip/teams/<tool>.json`); the shared files of 0.2 still work.
+- `go` / `--go`: wait, reserve, blind audit and result in one command.
+- Lessons from proven repairs in `.ekip/lessons.md`: few, short, by role and file.
+- `resume --scope`; a reading agent that tried a command gets one more chance; an audit without a verdict is shown.
+
+## 0.2.0
+
+- The skill is called `orchestration` (before: `ekip`).
+
+## 0.1.0
+
+- First version: turns the AI coding tool you use into the lead of a small AI team.
