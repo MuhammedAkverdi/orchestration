@@ -18,7 +18,7 @@ A team member is written `tool@account:model:effort*2`. Only the tool is needed 
 | state `model` | this account may not use that model | `detect`, then `role <role>=...` |
 | state `limited` | quota or server limit; the login rests for that company's models | `resume` takes the next member or the reserve; or wait |
 | `no team for ... in this project yet` | every lead tool has its own team | `start` |
-| `this looks like a real password or key` | an agent would see it | tell the person the place; move it out, or after their yes `setup --keys-ok` |
+| `this looks like a real password or key` | every agent would see it; the yes to the team is no yes to this | a second, separate question: name the place, never the key. Move it out first (into a `.env` file, commit, they change the key), or they say it is harmless → `setup --keys-ok`. That covers exactly the places they were told; until then no agent starts |
 | a worker says a check failed because `.env` is missing | such files are kept back from agents; the program runs the checks itself with them | nothing, the verdict counts |
 | state `budget` / `loop` / `denied` | too many steps, same error, refused commands | smaller task, better brief, add the command with `--check` |
 | `DANGER: it can write in read-only mode` | the tool ignores its read-only switch | never use it as auditor or referee |

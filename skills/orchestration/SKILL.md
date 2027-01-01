@@ -32,7 +32,7 @@ The yes has to come after they saw who gets the files. "Build a team" alone is n
 
 - `tests: none found`: do not invent a check. A syntax check (`node --check`) proves nothing about the result, leave it out. The work will be `unverified`: say that you look at it together, and put tests into the first brief when the work can be tested.
 - They want to choose members, accounts, several workers or auditors, a team for every project, or another team in another tool → [references/setup.md](references/setup.md). After the first finished job you may say once: "You can choose the members yourself, or use this team in all your projects. Just tell me."
-- `STOP this looks like a real password or key`: tell them the place, never the key itself.
+- **Something looks like a real password or key** (`WARNING` in `start`, `NO AGENT STARTS YET` after `start --yes`, or a `STOP` of `run`): the yes to the team is no yes to this. Ask a second, separate question: name the place, never the key itself, and say that every agent would see it. Move it out first (into a `.env` file, commit, they change the key), or they say it is harmless → `E setup --keys-ok`. That covers exactly the places they were told; until then no agent starts.
 
 ## 2. The loop for each task
 
