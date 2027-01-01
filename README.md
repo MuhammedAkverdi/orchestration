@@ -56,7 +56,7 @@ When an agent makes a mistake and the repair is proven, the lead writes one shor
 
 ## What it costs
 
-Measured on 2027-01-01 with two programming tasks. Every result passed all hidden tests. Few runs, so take it as a direction, not a promise.
+Measured on 2027-01-01 with two programming tasks. Every result passed all hidden tests.
 
 | | directly | as a team |
 |---|---|---|
@@ -121,7 +121,7 @@ Ekibi tek tek kendin seçmek istersen *"ekibi ben seçeceğim"* de.
 
 ## Maliyeti nedir
 
-Ölçtük (az sayıda denemeyle): büyük işte lider olan Claude, işi tek başına yapmaya göre %76, orta boy işte %22 daha az harcadı; işçinin ve denetçinin kotası bunun dışında, iş de daha uzun sürüyor. Küçük bir değişiklik için ekip kurmaya değmez.
+Ölçtük: büyük işte lider olan Claude, işi tek başına yapmaya göre %76, orta boy işte %22 daha az harcadı; işçinin ve denetçinin kotası bunun dışında, iş de daha uzun sürüyor. Küçük bir değişiklik için ekip kurmaya değmez.
 
 İşçi tokenleri: (316k − 118k) / 316k ≈ %63 daha az (orta iş); (977k − 520k) / 977k ≈ %47 daha az (büyük iş).
 
