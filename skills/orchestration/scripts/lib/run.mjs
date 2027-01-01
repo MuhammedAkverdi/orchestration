@@ -1,7 +1,7 @@
 // One agent run: worktree -> prompt -> tool -> budgets -> gate -> commit. State lives in .ekip/runs/<name>/run.json.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import readline from 'node:readline';
 import { ADAPTERS, classify } from './adapters.mjs'; import { ROLES, loadTeam, parseSpec, independence, limitKey, envOf, host } from './team.mjs'; import { gate, mainPrint, dropWorktree } from './gate.mjs';
-import { lessonsFor, handedOut, incident } from './learn.mjs'; import { hide, keysAt, outsideGit, takeBack } from './secrets.mjs'; import { git, gitMust, fail, readJson, writeJson, writeText, home, sha1, cut, findBin, command, killTree, alive, sleep, locked, updateJson, WIN } from './util.mjs';
+import { lessonsFor, handedOut, incident } from './learn.mjs'; import { hide, keysAt, outsideGit, takeBack, agentEnv } from './secrets.mjs'; import { git, gitMust, fail, readJson, writeJson, writeText, home, sha1, cut, findBin, command, killTree, alive, sleep, locked, updateJson, WIN } from './util.mjs';
 
 const TASK = '.ekip-task.md';      // only for tools that cannot take a long prompt; in the agent's own folder, so it sees no path to other runs
 export const runDir = (root, n) => path.join(root, '.ekip', 'runs', n), runFile = (root, n) => path.join(runDir(root, n), 'run.json');
@@ -49,6 +49,7 @@ function prompt(r, brief, files, rules) {
   if (rules.length) p.push(`Lessons from earlier mistakes in this work (hints: the task and the rules above win):\n${rules.map((x) => `- ${x.rule}`).join('\n')}`);
   if (files) p.push(`Project files: ${files}`);
   const kept = [...r.hidden, ...outsideGit(r.root)]; if (kept.length) p.push(`Kept back because they may hold passwords or keys: ${cut(kept.join(', '), 400)}. They exist in the real project. ${r.write ? 'A check that fails for you only because one of them is missing is no fault of yours: the team tool runs it again with them. ' : ''}Do not create, search or replace them; when you need to know what is in them, say so in the report.`);
+  if (r.write && r.checks.length && agentEnv(process.env).removed.length) p.push('Variables of this computer that hold passwords or keys are not set in your run. A check that fails for you only because of that is no fault of yours: say so, the team tool runs it again with them.');
   p.push('Keep output small: read big files by line ranges, print only summaries and failing lines.');
   const head = { auditor: 'VERDICT: <PASS or FAIL - one word, in English; this line is required>\n', referee: 'DECISION: <one sentence>\n' }[r.role] || '';
   p.push(`Finish by printing your report in exactly this form (at most 30 short lines, in the language of the task):\nBEGIN_REPORT\n${head}<what you did or found; commands with results; open questions>\nEND_REPORT`);
@@ -92,7 +93,7 @@ export function engine(r, text, rd, limits, onStep = () => {}, onPid = () => {})
   return new Promise((done) => {
     const s = parseSpec(r.spec), a = ADAPTERS[s.tool], x = a.start({ prompt: text, model: s.model, effort: s.effort, write: r.write, commands: r.checks, runDir: rd, minutes: r.minutes });
     const [bin, args, so] = command(findBin(a.bin), x.args), log = fs.createWriteStream(path.join(rd, 'log.jsonl')), t0 = Date.now();
-    const c = spawn(bin, args, { ...so, cwd: r.dir, env: { ...envOf(r.spec), ...x.env }, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
+    const c = spawn(bin, args, { ...so, cwd: r.dir, env: { ...agentEnv(envOf(r.spec), a.keeps?.(process.env)).env, ...x.env }, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
     onPid(c.pid); const z = { steps: 0, text: '', ok: false, fatal: null, until: null, stop: null, denied: [], usage: { new: 0, cached: 0, out: 0 }, plain: [] }; let last = Date.now(), err = '', same = 0, deny = 0;
     const stop = (state, why) => { if (!z.stop) { z.stop = [state, why]; killTree(c.pid); } };
     const line = (l) => {

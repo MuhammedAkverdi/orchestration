@@ -1,5 +1,6 @@
 // One adapter per AI tool. To add a tool: add an object with the same fields and a test with recorded output lines.
 //   account(dir)       -> environment that makes the tool use the login stored in dir (a second account)
+//   keeps(env)         -> names of secret variables the tool needs for its OWN login; every other password or key of the computer is taken out before an agent starts (secrets.mjs)
 //   signin             -> arguments that start the login for the person
 //   login(bin, env)    -> { state: 'ok' | 'missing' | 'unknown', who, free } ; free = small free plan, not for the main work
 //   quota(bin, env)    -> optional: percent left per provider, without using quota
@@ -10,11 +11,14 @@
 // Facts marked "seen" were checked with the real tool on 2026-12-31.
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 import { capture, WIN, writeText, readJson } from './util.mjs';
+const on = (v) => !!v && !/^(0|false|no|off)$/i.test(v);
 const first = (l, ...res) => { for (const re of res) { const m = l.find((x) => re.test(x)); if (m) return m; } return ''; };
 
 const claude = {
   id: 'claude', name: 'Claude Code', bin: 'claude', provider: 'anthropic', efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   account: (d) => ({ CLAUDE_CONFIG_DIR: d }), signin: ['auth', 'login'],
+  keeps: (e) => ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_OAUTH_REFRESH_TOKEN', 'CLAUDE_CODE_CLIENT_KEY', 'CLAUDE_CODE_CLIENT_KEY_PASSPHRASE',      // code.claude.com/docs/en/env-vars; the cloud logins only when they are switched on
+    ...(on(e.CLAUDE_CODE_USE_BEDROCK) || on(e.CLAUDE_CODE_USE_MANTLE) || on(e.CLAUDE_CODE_USE_ANTHROPIC_AWS) ? [/^AWS_/i, 'ANTHROPIC_AWS_API_KEY'] : []), ...(on(e.CLAUDE_CODE_USE_VERTEX) || on(e.CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD) ? ['GOOGLE_APPLICATION_CREDENTIALS'] : []), ...(on(e.CLAUDE_CODE_USE_FOUNDRY) ? ['ANTHROPIC_FOUNDRY_API_KEY', 'ANTHROPIC_FOUNDRY_AUTH_TOKEN'] : [])],
   async login(bin, env) { const r = await capture(bin, ['auth', 'status'], { env }); try { const o = JSON.parse(r.out); return { state: o.loggedIn ? 'ok' : 'missing', who: o.email, free: /free/i.test(o.subscriptionType || '') }; } catch { return { state: 'unknown' }; } },
   async models() { return ['sonnet', 'opus', 'haiku']; },                       // aliases that always point to the newest version
   tiers: () => ({ mid: 'sonnet', strong: 'opus' }),
@@ -38,7 +42,7 @@ const claude = {
 const codexHome = (env = process.env) => env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const codex = {
   id: 'codex', name: 'Codex CLI', bin: 'codex', provider: 'openai', shell: true, efforts: ['low', 'medium', 'high', 'xhigh'],
-  account: (d) => ({ CODEX_HOME: d }), signin: ['login'],
+  account: (d) => ({ CODEX_HOME: d }), signin: ['login'], keeps: () => ['OPENAI_API_KEY', 'CODEX_API_KEY', 'CODEX_ACCESS_TOKEN'],
   async login(bin, env) {
     const r = await capture(bin, ['login', 'status'], { env }), z = { state: r.code === 0 ? 'ok' : r.code === 1 ? 'missing' : 'unknown' };
     try { const c = JSON.parse(Buffer.from(readJson(path.join(codexHome(env), 'auth.json')).tokens.id_token.split('.')[1], 'base64url')); z.who = c.email; z.free = c['https://api.openai.com/auth']?.chatgpt_plan_type === 'free'; } catch {}      // only the name and plan inside the login file
@@ -49,7 +53,8 @@ const codex = {
   start({ prompt, model, effort, write }) {
     // seen: without the person's config the run is lean and cannot break on a stale model name; on Windows the sandbox
     // must then be named, or every command is "blocked by policy". seen: the sandbox keeps .git read-only (we commit).
-    return { input: prompt, args: ['exec', '--json', '--ephemeral', '--ignore-user-config', '-s', write ? 'workspace-write' : 'read-only', ...(WIN ? ['-c', 'windows.sandbox=unelevated'] : []), ...(model ? ['-m', model] : []), ...(effort ? ['-c', `model_reasoning_effort=${effort}`] : []), '-'] };
+    return { input: prompt, args: ['exec', '--json', '--ephemeral', '--ignore-user-config', '-s', write ? 'workspace-write' : 'read-only', '-c', 'shell_environment_policy.ignore_default_excludes=false',      // seen: without it every command gets all keys and tokens, also Codex's own
+      ...(WIN ? ['-c', 'windows.sandbox=unelevated'] : []), ...(model ? ['-m', model] : []), ...(effort ? ['-c', `model_reasoning_effort=${effort}`] : []), '-'] };
   },
   parse(o) {
     const i = o.item || {};
@@ -67,7 +72,7 @@ const codex = {
 
 const agy = {
   id: 'agy', name: 'Antigravity CLI', bin: 'agy', provider: 'google', efforts: [],                // effort is part of the model name
-  account: (d) => ({ HOME: d, USERPROFILE: d, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL || path.join(os.homedir(), '.gitconfig') }), signin: ['login'],      // seen: the login follows the home folder
+  account: (d) => ({ HOME: d, USERPROFILE: d, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL || path.join(os.homedir(), '.gitconfig') }), signin: ['login'], keeps: () => ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],      // seen: the login follows the home folder
   async login(bin, env) { const r = await capture(bin, ['login', '--status'], { env }); return { state: r.code === 0 ? 'ok' : r.code === 1 ? 'missing' : 'unknown', who: /[\w.+-]+@[\w.-]+\w/.exec(r.out)?.[0] }; },
   async quota(bin, env) {      // tab separated: group, window, percent, reset. Claude and Gemini models have separate quotas
     const r = await capture(bin, ['usage'], { env, timeout: 30000 }), q = {}; for (const l of r.out.split('\n')) { const [g, , p] = l.split('\t'), n = parseInt(p, 10); if (!(n >= 0)) continue; for (const k of /gemini/i.test(g) ? ['google'] : ['anthropic', 'openai']) q[k] = Math.min(q[k] ?? 100, n); } return Object.keys(q).length ? q : null;
@@ -95,7 +100,7 @@ const agy = {
 
 const gemini = {
   id: 'gemini', name: 'Gemini CLI', bin: 'gemini', provider: 'google', efforts: [], untested: true,    // built from the official docs and --help; not run with a login yet
-  account: (d) => ({ HOME: d, USERPROFILE: d }), signin: [],
+  account: (d) => ({ HOME: d, USERPROFILE: d }), signin: [], keeps: (e) => ['GEMINI_API_KEY', 'GOOGLE_API_KEY', ...(e.GOOGLE_GENAI_USE_VERTEXAI || e.GOOGLE_GENAI_USE_GCA ? ['GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_ACCESS_TOKEN'] : [])],
   async login(bin, env = process.env) { const z = (state) => ({ state }); if (env.GEMINI_API_KEY || env.GOOGLE_GENAI_USE_VERTEXAI || env.GOOGLE_GENAI_USE_GCA) return z('ok'); const s = readJson(path.join(env.USERPROFILE || env.HOME || os.homedir(), '.gemini', 'settings.json')); return z(s?.security?.auth?.selectedType || s?.selectedAuthType ? 'ok' : 'missing'); },
   async models() { return []; }, tiers: () => ({ mid: '', strong: '' }),
   start({ prompt, model, write, commands }) {

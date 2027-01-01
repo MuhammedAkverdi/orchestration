@@ -25,6 +25,9 @@ A team member is written `tool@account:model:effort*2`. Only the tool is needed 
 | check fails, "also fails WITHOUT this change" | the project was broken before | repair that first as its own task |
 | `not merged ... conflict` | newer work changed the same lines | new task on the current state; never repair conflicts by guessing |
 
+**Passwords and keys in the variables of this computer:** before an agent starts, the program takes out every variable that is named like a secret (`*_API_KEY`, `*_KEY`, `*_TOKEN`, `*SECRET*`, `*PASSWORD*`, `*_CREDENTIALS`, `AWS_*` ...) or holds something that looks like a key. What the tool needs for its own login stays, and the agent's tool can read it:
+Claude Code `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` and its refresh token, the client certificate key; `AWS_*`, Google or Foundry credentials only when that cloud is switched on · Codex `OPENAI_API_KEY`, `CODEX_API_KEY`, `CODEX_ACCESS_TOKEN` (not passed on to the commands it runs) · Antigravity and Gemini `GEMINI_API_KEY`, `GOOGLE_API_KEY`; Gemini also the Google credentials when Vertex or GCA is switched on. Proxy addresses (`*_PROXY`) stay. The program's own checks run with all variables, like your own tests.
+
 **Files:** team of each tool `.ekip/teams/<tool>.json` (the default for new projects: `~/.ekip/teams/<tool>.json`); one team for all tools `.ekip/team.json`. Lessons: `.ekip/lessons.md` and `~/.ekip/lessons.md`, at most 20 lines each, an agent gets at most 5 that fit its role and files.
 
 **How strong is the audit?** `provider` (another company) > `model` (same company, other model) > `session` (same model, new session). Small studies of 2026 point the same way: a fresh session beats a second look in the same chat, and a strong model of another company finds errors the first one misses. No reviewer finds everything; tests stay the first proof.

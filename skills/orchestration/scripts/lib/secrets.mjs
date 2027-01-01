@@ -32,9 +32,17 @@ export function show(dir, l) { if (l.length) git(dir, ['checkout', '--ignore-ski
 export const outsideGit = (root) => secretsIn([...new Set([['-i', '--directory'], []].flatMap((x) => git(root, ['ls-files', '-o', ...x, '--exclude-standard', '-z']).out.split('\0')))].filter((f) => f && !f.endsWith('/')));
 export function lend(root, dir) { const l = []; for (const f of outsideGit(root)) try { const to = path.join(dir, f); if (fs.existsSync(to)) continue; fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(root, f), to); l.push(f); } catch {} return l; }
 export const takeBack = (dir, l) => { for (const f of l) try { fs.rmSync(path.join(dir, f), { force: true, maxRetries: 5, retryDelay: 100 }); } catch {} };
-// a failing check may print what it read: the values of those files (and anything that looks like a key) are blacked out before the text is stored, shown or given to an agent
-export function masker(dir, files) {
-  const v = new Set(); for (const f of files) try { for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/)) { const x = l.trim(), m = /^[^=:]{1,80}[=:]\s*(.+?),?$/.exec(x); const bare = (s) => s?.trim().replace(/^["']|["']$/g, ''); for (const s of [bare(m?.[1]), bare(m?.[1].replace(/\s+#.*$/, '')), x.length >= 20 && x]) if (s && s.length >= 4 && !/^(true|false|null|none|test|info|debug|error|warn|admin|root|development|production|localhost)$/i.test(s)) v.add(s); } } catch {}
+// Variables of the person's computer that hold passwords or keys: by name, or because the value looks like a key. PWD is a folder; a proxy address is needed to reach the internet.
+const ENV = /SECRET|PASSWORD|PASSWD|PASSPHRASE|TOKEN$|APIKEY$|(^|_)(KEY|PAT|CREDENTIALS?)$|_(PASS|PWD|AUTH)$|_KEY_(ID|BASE64|JSON|PEM)$/i;
+const secretVar = (n, v) => ENV.test(n) || (new RegExp(KEY).test(v || '') && !/_PROXY$/i.test(n));
+// what an agent's tool gets: everything but those. keep = the names its own tool needs to sign in (adapters.mjs)
+export function agentEnv(env, keep = []) {
+  const out = {}, removed = [], stays = (n) => keep.some((k) => (k instanceof RegExp ? k.test(n) : k === n.toUpperCase()));
+  for (const [n, v] of Object.entries(env)) if ((secretVar(n, v) || /^AWS_/i.test(n)) && !stays(n)) removed.push(n); else out[n] = v; return { env: out, removed: removed.sort() };
+}
+// a failing check may print what it read: the values of those files and variables (and anything that looks like a key) are blacked out before the text is stored, shown or given to an agent
+export function masker(dir, files, env = process.env) {
+  const v = new Set(Object.entries(env).filter(([n, x]) => x?.length >= 8 && secretVar(n, x)).map(([, x]) => x)); for (const f of files) try { for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/)) { const x = l.trim(), m = /^[^=:]{1,80}[=:]\s*(.+?),?$/.exec(x); const bare = (s) => s?.trim().replace(/^["']|["']$/g, ''); for (const s of [bare(m?.[1]), bare(m?.[1].replace(/\s+#.*$/, '')), x.length >= 20 && x]) if (s && s.length >= 4 && !/^(true|false|null|none|test|info|debug|error|warn|admin|root|development|production|localhost)$/i.test(s)) v.add(s); } } catch {}
   const l = [...v].sort((a, b) => b.length - a.length), re = new RegExp(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(-----END [A-Z ]*-----|$)|${KEY.replace(/\{(\d+)\}/g, '{$1,}')}`, 'g');
   const word = (x) => new RegExp(`(?<!\\w)${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'g'); return (t) => l.reduce((s, x) => (x.length < 6 ? s.replace(word(x), '[hidden]') : s.replaceAll(x, '[hidden]')), t).replace(re, '[hidden]');
 }
