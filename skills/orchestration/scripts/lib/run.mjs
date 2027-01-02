@@ -12,7 +12,7 @@ export function getRun(root, n) {
 }
 // the runner touches a file every few seconds; a process number alone proves nothing after a restart
 function breathing(root, n, r) { let t = Date.parse(r.started); try { t = Math.max(t, fs.statSync(path.join(runDir(root, n), 'beat')).mtimeMs); } catch {} const age = Date.now() - t; return age < 20000 || (age < 120000 && (!r.pid || alive(r.pid))); }
-export function allRuns(root) { const d = path.join(root, '.ekip', 'runs'); return fs.existsSync(d) ? fs.readdirSync(d).filter((n) => fs.existsSync(runFile(root, n))).map((n) => getRun(root, n)).sort((a, b) => a.started.localeCompare(b.started)) : []; }
+export function allRuns(root) { const d = path.join(root, '.ekip', 'runs'); return fs.existsSync(d) ? fs.readdirSync(d).filter((n) => readJson(runFile(root, n))).map((n) => getRun(root, n)).sort((a, b) => a.started.localeCompare(b.started)) : []; }
 
 export function linkDeps(root, dir) {      // installed packages are not in git: link them into the worktree
   for (const d of ['node_modules', '.venv', 'venv']) { const s = path.join(root, d), t = path.join(dir, d); if (fs.existsSync(s) && !fs.existsSync(t) && git(root, ['check-ignore', '-q', d]).ok) try {
@@ -58,6 +58,8 @@ function prompt(r, brief, files, rules) {
   return `${p.join('\n')}\n\n=== TASK ===\n${brief.trim()}\n${r.write || sh ? '' : `\n=== REMINDER ===\n${NOSHELL}\n`}`;
 }
 
+// the projects of this computer that had a team at work, newest first: the panel shows them
+export const remember = (root) => updateJson(path.join(home(), 'projects.json'), { list: [] }, (o) => { o.list = [root, ...o.list.filter((x) => x !== root)].slice(0, 15); });
 export const start = (root, o) => locked(path.join(root, '.ekip', 'start'), () => begin(root, o));      // two starts at once must see each other
 function begin(root, o) {      // o: name role brief scope checks title from(existing dir) spec base audits lead
   const lead = o.lead || host(), team = loadTeam(root, lead), role = ROLES[o.role] || fail(`unknown role "${o.role}" - use ${Object.keys(ROLES).join(', ')}`);
@@ -83,6 +85,7 @@ function begin(root, o) {      // o: name role brief scope checks title from(exi
   writeText(path.join(rd, 'brief.md'), o.brief); const rules = lessonsFor(root, o.role, o.target ? getRun(root, o.target).files || [] : r.scope); r.lessons = rules.map((x) => x.id); handedOut(root, r.lessons); let text = prompt(r, o.brief, list, rules);
   if (a.maxPrompt && text.length > a.maxPrompt) { writeText(path.join(dir, TASK), text); text = `Read the file ${TASK} in your current directory completely (by line ranges if it is long) and carry out exactly what it says.`; }
   writeText(path.join(rd, 'prompt.txt'), text); for (const x of ['report.md', 'beat', 'live.txt']) fs.rmSync(path.join(rd, x), { force: true }); writeJson(runFile(root, o.name), r);
+  try { remember(root); } catch {}
   const p = spawn(process.execPath, [process.argv[1], '_agent', root, o.name], { cwd: root, detached: true, stdio: 'ignore', windowsHide: true }); p.unref();      // the runner writes its own pid: from here on only it changes run.json
   return { run: r, note: c.why.length ? c.why.join('; ') : null };
 }
@@ -141,6 +144,7 @@ function noteMistakes(root, r, state, g, report) {
 }
 export async function agent(root, name) {      // the detached runner
   const rd = runDir(root, name), r = readJson(runFile(root, name)), team = loadTeam(root, r.lead || undefined), save = () => writeJson(runFile(root, name), r); r.pid = process.pid; save();
+  try { if (!readJson(path.join(home(), 'projects.json'), { list: [] }).list.includes(root)) remember(root); } catch {}      // the panel finds the project by this list
   const beat = () => { try { fs.writeFileSync(path.join(rd, 'beat'), ''); } catch {} }; beat(); const bt = setInterval(beat, 4000);
   try {
     const text = fs.readFileSync(path.join(rd, 'prompt.txt'), 'utf8'), go = (t) => engine(r, t, rd, team.limits, (s) => writeText(path.join(rd, 'live.txt'), `${new Date().toISOString()} ${cut(s, 80)}`), (p) => { r.toolPid = p; save(); });

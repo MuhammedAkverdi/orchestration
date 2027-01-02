@@ -1,6 +1,12 @@
-# Choosing the team in detail
+# Choosing the team in the chat
 
-Only when the person wants to choose. `E start` and one yes is enough for everybody else. The team belongs to **this tool** and this project: Claude Code can have another team than Antigravity.
+The panel (`E panel --wait`) does the same with pictures. Here in the chat: **one role per question**, with your question tool if you have one, and your suggestion marked. Always begin with the accounts: "You are signed in to Claude Code as ann***, to Antigravity with three accounts, Codex is a free account."
+
+1. Who writes the code? (several are fine) 2. Who checks it? (best from another company) 3. Who writes tests? "The same as the writer" is a good answer. 4. These companies get the files of this project: ... All right? 5. In every project, or only here?
+
+How hard somebody should think (low, medium, high ...) is a part of the member: `claude:opus:high`, `agy@a1:gemini-4-neon-high`. Ask only when the person brings it up; the suggestion is fine for most work. "I only use Neon" → `E models agy gemini-4-neon`.
+
+Then `E setup --worker "..." --auditor "..." --tester "..." --share`, with `--default` for every project. Referee, architect and researcher take the suggestion unless the person asks. The team belongs to **this tool**: Claude Code can have another team than Antigravity. The rest of this page is for special wishes.
 
 1. `E detect` shows installed tools, logins (accounts), plans, free quota, models and a suggestion.
 2. The lead is the tool they talk to. Another lead → `E setup --lead <tool>` prints how to go on there.

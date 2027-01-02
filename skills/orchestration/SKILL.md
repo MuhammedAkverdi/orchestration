@@ -1,6 +1,6 @@
 ---
 name: orchestration
-description: Build a small AI team led by the tool you are in. The person chooses who codes, tests, audits, referees, designs and researches (Claude Code, Codex, Antigravity, Gemini; one is enough). Tests and a blind audit decide, not opinions. Use for "orchestration", "orkestrasyon", "ekip kur", "lider ol", "ajanlara dağıt", "multi-agent", "build a team", "let another AI review this".
+description: Build a small AI team led by the tool you are in. The person chooses who codes, tests, audits, referees, designs and researches (Claude Code, Codex, Antigravity, Gemini; one is enough). Tests and a blind audit decide, not opinions. Use for "orchestration", "orkestrasyon", "ekip kur", "ekibi çalıştır", "ekibimi aç", "lider ol", "ajanlara dağıt", "multi-agent", "build a team", "run the team", "open my team", "let another AI review this".
 license: MIT
 compatibility: Needs git, Node.js 20+ and at least one logged-in AI command line tool (claude, codex, agy or gemini). Windows, macOS, Linux.
 ---
@@ -25,13 +25,19 @@ They want to say what they need and get it. Everything in this file is your work
 **Is a team worth it?** A job you would finish yourself in a few minutes (one or two files, clear change) is faster without a team: say so in one sentence and do it yourself, unless the person wants the team. A team pays for work that is large, can be split, or must be right.
 
 1. `E start` looks at the folder, the installed tools and the logins. `the team of this project is ready` → go to section 2, no question.
-2. Otherwise it prints what to tell the person and **one question**. Ask it, and nothing else: no quick or detailed, no test command, no "where". Do not soften it: who gets the files, what is kept back and a WARNING belong in it. Did they say what they want done already? Then repeat it in half a sentence, so that one "yes" starts the work.
-3. After their yes: `E start --yes`, and go straight to their job. It also makes the local history if there is none, and keeps files with passwords out of it. Never run `git add -A` yourself for that.
+2. **`NOBODY HAS CHOSEN A TEAM HERE YET`** → the person chooses, never you. First tell them in one short line per app which accounts this computer has: many do not know. Then ask the one question with its three answers:
+   - **In a small window** → `E panel --wait` (time limit of your command tool: 10 minutes). It opens near the clock; they see their accounts and seat everybody one by one. It returns with the team as soon as they have saved it. Do nothing else meanwhile.
+   - **Here in the chat** → [references/setup.md](references/setup.md), one role at a time.
+   - **Your suggestion** → it was printed: who works, who checks, which companies get the files. They must have seen that; then `E start --yes`.
+3. A team they chose themselves earlier is printed with its facts and **one question**: "Shall I start with your team?" Who gets the files, what is kept back and a WARNING belong in it, do not soften it. Did they say what they want done already? Then repeat it in half a sentence, so that one "yes" starts the work. After their yes: `E start --yes`. Want to change somebody → `E panel --wait`.
+4. Then go straight to their job. `start --yes` and the panel also make the local history if there is none, and keep files with passwords out of it. Never run `git add -A` yourself for that.
 
 The yes has to come after they saw who gets the files. "Build a team" alone is no yes.
 
+- "Show me my team", "open the panel" → `E panel`. Windows: they want an icon near the clock that opens it → `E tray on` (only when they ask or say yes; offer it once after the first team).
 - `tests: none found`: do not invent a check. A syntax check (`node --check`) proves nothing about the result, leave it out. The work will be `unverified`: say that you look at it together, and put tests into the first brief when the work can be tested.
-- They want to choose members, accounts, several workers or auditors, a team for every project, or another team in another tool → [references/setup.md](references/setup.md). After the first finished job you may say once: "You can choose the members yourself, or use this team in all your projects. Just tell me."
+- They want a model that is no app on this computer (Grok, DeepSeek, OpenRouter, an own server ...) and have an API key → `E panel --wait`, "Add a model". They type the key there, **never in the chat**. They typed one in the chat anyway → do not use or repeat it, say that they should replace it.
+- Several agents of one account, other models, stand-ins, accounts to add → [references/setup.md](references/setup.md).
 - **Something looks like a real password or key** (`WARNING` in `start`, `NO AGENT STARTS YET` after `start --yes`, or a `STOP` of `run`): the yes to the team is no yes to this. Ask a second, separate question: name the place, never the key itself, and say that every agent would see it. Move it out first (into a `.env` file, commit, they change the key), or they say it is harmless → `E setup --keys-ok`. That covers exactly the places they were told; until then no agent starts.
 
 ## 2. The loop for each task

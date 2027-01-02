@@ -4,9 +4,10 @@ import { spawnSync, spawn } from 'node:child_process';
 export const WIN = process.platform === 'win32';
 export class UserError extends Error {}                       // expected problem: print the message, no stack
 export const fail = (m) => { throw new UserError(m); };
-export const readJson = (f, d = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { if (e.code === 'ENOENT') return d; throw new UserError(`${f} is not readable JSON: ${e.message}`); } };
+// Windows refuses to open a file in the moment when another process replaces it: that is no broken file, a moment later it is there
+export const readJson = (f, d = null) => { for (let i = 0; ; i++) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { if (e.code === 'ENOENT') return d; if (['EPERM', 'EACCES', 'EBUSY'].includes(e.code) && i < 40) { sleepSync(25); continue; } throw new UserError(`${f} is not readable JSON: ${e.message}`); } } };
 export function writeText(f, t) { fs.mkdirSync(path.dirname(f), { recursive: true }); const tmp = `${f}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`; fs.writeFileSync(tmp, t);
-  for (let i = 0; ; i++) { try { fs.renameSync(tmp, f); return; } catch (e) { if (i > 20) { fs.rmSync(tmp, { force: true }); throw e; } sleepSync(50); } } }      // Windows: a reader may hold the file for a moment
+  for (let i = 0; ; i++) { try { fs.renameSync(tmp, f); return; } catch (e) { if (i > 100) { fs.rmSync(tmp, { force: true }); throw e; } sleepSync(50); } } }      // Windows: a reader or a virus scanner may hold the file for a moment
 export const writeJson = (f, o) => writeText(f, JSON.stringify(o, null, 2) + '\n');
 // one writer at a time for a shared file (two agents may end at the same moment); a lock older than 20 s belongs to a dead process
 export function locked(f, fn) {
@@ -36,7 +37,7 @@ export function sandboxed() {
 }
 // PATH lookup without a shell; .ps1 shims are skipped, .cmd shims are resolved in command()
 export function findBin(name) {
-  const exts = WIN ? ['.exe', '.cmd', '.bat'] : [''];
+  if (path.isAbsolute(name)) return fs.existsSync(name) ? name : null; const exts = WIN ? ['.exe', '.cmd', '.bat'] : [''];
   for (const d of (process.env.PATH || '').split(path.delimiter)) for (const x of exts) {
     if (!d) continue; const f = path.join(d.replace(/^"|"$/g, ''), name + x);
     try { if (fs.statSync(f).isFile()) { if (!WIN) fs.accessSync(f, fs.constants.X_OK); return f; } } catch {}

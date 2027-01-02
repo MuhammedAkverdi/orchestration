@@ -2,6 +2,18 @@
 
 Written from the commit history.
 
+## 0.6.0
+
+Choose your team yourself
+- The first time nobody is chosen for you any more: the lead says which accounts this computer has, then you choose in a small window, in the chat, or take the suggestion.
+- `panel`: a colourful window near the clock. It shows Claude Code, Antigravity and Codex with their accounts, lets you seat everybody one by one, asks which companies may get the files, and shows who is working.
+- Choose how hard each member thinks. Settings: add an account, sign out, switch models on and off. More than three apps: the row slides.
+- Add models with an API key: Grok, DeepSeek, OpenRouter, your own server or any OpenAI compatible address. They work like every other member; the key stays on your computer.
+- `models` and `account logout` do the same in the chat.
+- An app that answers late is no longer called "not signed in".
+- "In every project": one team for each app; projects that took it follow later changes.
+- `tray on` (Windows): an icon near the clock opens the panel and hops when a result waits for you.
+
 ## 0.5.0
 
 See it, then decide

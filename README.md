@@ -29,14 +29,14 @@ Open your AI tool in a project and say:
 
 Or say at once what you want done: *"let a team add coupon codes to the cart"*.
 
-1. It shows you in a few lines who works, who checks and which companies get your files. You say **yes**. That is the only question.
+1. The first time it tells you which accounts it found on this computer and opens a small window: you seat everybody one by one, who writes, who checks, who tests. You can also choose in the chat or take the suggestion. You see which companies get your files and say **yes**. Next time one yes is enough.
 2. The team works, the result is checked. This takes a few minutes.
 3. Something with pages is opened in the real browser of your computer and clicked through. You get the address and look at it yourself, running, before it is in your project.
 4. You hear in plain words what is new and what nobody has tried yet. It gets into your project only after your second **yes**. "Undo it" takes it back.
 
-An empty folder or a folder without git is fine too. Want to choose every member, several workers, several accounts? Say *"I want to choose the team myself"*.
+An empty folder or a folder without git is fine too.
 
-Every tool can have its own team: one in Claude Code, another one in Antigravity, in the same project.
+Every tool can have its own team: one in Claude Code, another one in Antigravity. Say *"open my team"* to see or change it, and to watch who is working. There you also choose how hard each one thinks, add accounts or sign out, and switch off the models you do not use. No app for the model you want? Add it with its API key: Grok, DeepSeek, OpenRouter, your own server or any other OpenAI compatible address. Such a service charges you for what you use. A team you build there is ready in that app: go to your project and say *"run the team"* and what you want. On Windows you can have an icon for it near the clock: say *"put the team icon near the clock"*.
 
 The AI you talk to is the lead. A small worker model with a strong auditor from another company is a good start.
 
@@ -78,6 +78,7 @@ So a team saves the quota of your best model and adds a second pair of eyes, but
 - **Your quota:** every agent uses your own subscriptions.
 - **Your files:** agents of other companies receive files of the project. You are asked in every project before the first one starts.
 - **Passwords:** files such as `.env`, `*.pem` or `credentials.json` are kept out of the folders of the agents. Passwords and keys in the variables of your computer are not handed to them; each tool keeps only what its own login needs. A real-looking key inside a normal file stops the work until you decide about it separately. This guards against accidents, not against an agent that searches the computer or the git history on purpose.
+- **API keys** you add are stored only on your computer (encrypted on Windows, in a file only you can read on macOS and Linux) and go only to the address of that service. Agents do not get them.
 - **Your logins** stay on your computer. The skill sends nothing anywhere itself and has no telemetry. If you use several accounts, follow the rules of the provider.
 - **Checks and trials run on your computer**, like your own tests, including code an agent has just written. A preview ends after about an hour. Plain pages can be reached only from this computer; if your project's own program answers to the whole network, you are told.
 
@@ -90,6 +91,9 @@ So a team saves the quota of your best model and adds a second pair of eyes, but
 | Codex as lead | setup works; starting agents needs your approval in Codex |
 | Antigravity as lead | finds the skill; not used for a whole task yet |
 | Gemini CLI | built from its documentation |
+| Models by API key | used in a real task with one service (Windows); others only with a simulated service |
+| Team panel | used with real accounts on Windows; on macOS and Linux automatic tests only |
+| Icon near the clock | Windows only |
 | Windows, Linux, macOS | automatic tests with a simulated AI tool |
 
 Problems and ideas: [issues](https://github.com/MuhammedAkverdi/orchestration/issues). Tests: `npm test`. A new tool is one object in [`adapters.mjs`](skills/orchestration/scripts/lib/adapters.mjs).
@@ -110,12 +114,12 @@ Ya da yapay zekâna şunu yaz: *"Bu skill'i bana kur: https://github.com/Muhamme
 
 **Kullanım:** Aracını proje klasöründe aç, **"ekip kur"** yaz. Ya da doğrudan işini söyle: *"ekiple sepete kupon kodu ekle"*.
 
-1. Kim çalışacak, kim denetleyecek, dosyaların hangi şirketlere gidecek, birkaç satırda görürsün. **"Evet"** dersin. Tek soru bu.
+1. İlk seferde bilgisayarında hangi hesapları bulduğunu söyler ve küçük bir pencere açar: kodu kim yazsın, kim kontrol etsin, kim test yazsın, tek tek seçersin. İstersen sohbette seçersin ya da öneriyi alırsın. Dosyaların hangi şirketlere gideceğini görüp **"evet"** dersin. Sonraki seferlerde tek bir evet yeter.
 2. Ekip çalışır, sonuç denetlenir. Birkaç dakika sürer.
 3. Sayfası olan işler bilgisayarındaki gerçek tarayıcıda açılıp tıklanarak denenir. Adresi sana verilir; projene girmeden önce çalışırken kendin bakarsın.
 4. Ne değiştiğini ve neyin henüz denenmediğini sade bir dille okursun. Ancak ikinci bir **"evet"** ile projene eklenir. "Geri al" dersen geri alınır.
 
-Boş bir klasör ya da git olmayan bir klasör de olur. Ekibi tek tek kendin seçmek istersen *"ekibi ben seçeceğim"* de.
+Boş bir klasör ya da git olmayan bir klasör de olur. Ekibini görmek, değiştirmek ya da kimin çalıştığına bakmak için *"ekibimi aç"* de. Orada her üyenin ne kadar düşüneceğini (efor) de seçer, hesap ekler ya da çıkış yapar, kullanmadığın modelleri kapatırsın. İstediğin modelin uygulaması yoksa API anahtarıyla eklersin: Grok, DeepSeek, OpenRouter, kendi sunucun ya da OpenAI uyumlu başka bir adres. Bu servisler kullandıkça ücret alır. Orada kurduğun ekip o uygulamada hazır olur: projene gir, *"ekibi çalıştır"* de ve ne istediğini söyle. Windows'ta saatin yanında bir simgesi de olabilir: *"ekip simgesini saatin yanına koy"* de.
 
 - Her ajan projenin ayrı bir kopyasında çalışır. Sonucu yapay zekânın sözü değil, senin test komutun ve işi kimin yazdığını bilmeyen bir denetçi belirler.
 - Sen "evet" demeden hiçbir şey ana dalına girmez, hiçbir şey internete gönderilmez.
@@ -140,6 +144,9 @@ Boş bir klasör ya da git olmayan bir klasör de olur. Ekibi tek tek kendin se�
 | Codex: lider olarak | kurulum çalışıyor; ajan başlatmak için Codex'te senin onayın gerekiyor |
 | Antigravity: lider olarak | skill'i buluyor; henüz baştan sona bir işte kullanılmadı |
 | Gemini CLI | belgelerine bakılarak yazıldı |
+| API anahtarıyla eklenen modeller | bir servisle gerçek bir işte kullanıldı (Windows); diğerleri yalnız sahte bir servisle |
+| Ekip paneli | Windows'ta gerçek hesaplarla kullanıldı; macOS ve Linux'ta yalnız otomatik testler |
+| Saatin yanındaki simge | yalnız Windows |
 | Windows, Linux, macOS | sahte bir yapay zekâ aracıyla otomatik testler |
 
 ## License

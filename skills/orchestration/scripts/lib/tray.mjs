@@ -1,0 +1,21 @@
+// The icon near the clock: a click opens the team panel; it hops when a result waits for the person. Windows only - elsewhere there is no way without an installed program, there the chat opens the panel.
+import fs from 'node:fs'; import path from 'node:path'; import readline from 'node:readline'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+import { home, readJson, writeJson, writeText, locked, killTree, sleep, fail, WIN } from './util.mjs'; import * as W from './panel.mjs';
+const FILE = () => path.join(home(), 'tray.json'), HERE = path.dirname(fileURLToPath(import.meta.url)), startup = () => path.join(process.env.EKIP_STARTUP || path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), 'ekip.vbs');
+const tr = () => /^tr/i.test(Intl.DateTimeFormat().resolvedOptions().locale);
+// tray.json says which process owns the icon; without the file that process takes its icon away and ends. Nobody kills by a number from a file. beat = it is alive.
+export const running = () => { const o = readJson(FILE(), {}); return o.ready && Date.now() - o.beat < 20000 ? o : null; };
+export function off() { const o = running(), was = !!o || fs.existsSync(startup()); fs.rmSync(startup(), { force: true }); locked(FILE(), () => fs.rmSync(FILE(), { force: true })); return was; }
+export async function on(cli) {
+  if (!WIN) fail('the icon near the clock works on Windows only; here the panel opens from the chat ("panel")'); const old = running(); fs.rmSync(FILE(), { force: true }); if (old) await sleep(2000);
+  // the start with the computer: a script that opens no window; wscript cannot read UTF-8, so letters outside ASCII are written as ChrW(...)
+  const q = (s) => [...s].map((c) => (c === '"' ? '""' : c.codePointAt(0) < 127 ? c : [...c].map((x) => [...Array(x.length)].map((_, i) => `" & ChrW(${x.charCodeAt(i)}) & "`).join('')).join(''))).join(''); writeText(startup(), `' orchestration skill: the team icon near the clock. Remove it with: ekip tray off\r\nCreateObject("WScript.Shell").Run """${q(process.execPath)}"" ""${q(cli)}"" _tray", 0, False\r\n`);
+  spawn(process.execPath, [cli, '_tray'], { cwd: home(), detached: true, stdio: 'ignore', windowsHide: true }).unref(); for (const t = Date.now() + 20000; Date.now() < t;) { if (readJson(FILE(), {}).ready) return; await sleep(100); } off(); fail('the icon did not start (perhaps a security program stops it). The panel still opens from the chat');
+}
+// the background process: owner of the icon
+export async function keep() {
+  if (running()) return; const t = tr(), c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, '..', 'tray.ps1'), '-Open', t ? 'Ekibim' : 'My team', '-Quit', t ? 'Simgeyi kaldır' : 'Remove this icon'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }), id = `${process.pid}-${Date.now()}`, tell = (s) => { try { c.stdin.write(`${s}\n`); } catch {} }, mark = () => locked(FILE(), () => { if (readJson(FILE(), {}).id === id) writeJson(FILE(), { id, ready: true, beat: Date.now() }); });
+  writeJson(FILE(), { id }); c.stdin.on('error', () => {}); const end = () => { if (readJson(FILE(), {}).id === id) fs.rmSync(FILE(), { force: true }); process.exit(0); }; c.on('exit', end); c.on('error', end); let busy = false, seen = new Set(W.runs({}).filter((r) => r.now === 'done').map((r) => `${r.project}/${r.task}`)), hop = false;
+  readline.createInterface({ input: c.stdout }).on('line', async (l) => { if (l === 'ready') mark(); if (l === 'off') { off(); } if (l === 'open' && !busy) { busy = true; hop = false; tell('calm'); try { if (!W.close()) await W.open(null, null); } catch {} setTimeout(() => { busy = false; }, 700); } });
+  for (let n = 1; ; n++) { await sleep(500); const o = readJson(FILE(), {}); if (o.id !== id) { tell('quit'); await sleep(800); if (c.exitCode === null) killTree(c.pid); process.exit(0); } if (n % 10) continue; if (o.ready) mark(); try { const now = W.runs({}).filter((r) => r.now === 'done').map((r) => `${r.project}/${r.task}`); if (now.some((x) => !seen.has(x)) && !hop && !W.live()) { hop = true; tell('hop'); } seen = new Set([...now]); } catch {} }
+}

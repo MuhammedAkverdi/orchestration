@@ -1,0 +1,2820 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ekip paneli</title>
+<style>
+:root{
+  --claude:#ff9248;--agy:#62a8ff;--codex:#3fd39b;--gemini:#b49bff;--api:#ff9fc6;--sun:#ffd84d;
+  --ink:#1d1546;--paper:#fbfaff;--soft:#625b86;
+  --app:var(--agy);--tint:#eaf3ff;
+  --spring:cubic-bezier(.3,1.5,.5,1);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font:400 15px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  color:var(--ink);
+  background:var(--paper);
+  overflow:hidden;
+}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:disabled{cursor:default}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:12px}
+.panel{position:fixed;inset:0;width:100%;height:100%;background:var(--paper);overflow:hidden}
+.flood{position:absolute;inset:0;z-index:0}
+.scr{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;overflow:hidden}
+h1{font:700 24px/1.18 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.015em;margin:0}
+.face{display:block;overflow:visible}
+.face .lid{transform-box:fill-box;transform-origin:50% 50%;animation:blink 4.6s infinite;animation-delay:var(--b,0s)}
+@keyframes blink{0%,95%,100%{transform:none}97.5%{transform:scaleY(.08)}}
+
+/* Loading & Error */
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:16px}
+.trio{display:flex;gap:14px;align-items:flex-end}
+.trio .face{width:76px;height:76px}
+.trio .eye{animation:look 2.6s ease-in-out infinite}
+.trio .face:nth-child(2) .eye{animation-delay:.3s}
+.trio .face:nth-child(3) .eye{animation-delay:.6s}
+@keyframes look{0%,100%{transform:translate(-4px,0)}35%{transform:translate(4px,-2px)}65%{transform:translate(3px,3px)}}
+.errbox{margin-top:10px;background:#fff0f0;border:2px solid #e05a5a;border-radius:16px;padding:10px 14px;font-size:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.errbox span{flex:1;min-width:140px}
+.retry{background:var(--ink);color:#fff;border-radius:12px;padding:7px 14px;font-weight:600;font-size:13px;flex:none}
+.say .retry{margin-left:auto}
+
+/* Home */
+.home{padding:22px 18px 0}
+.home .head{flex:none}
+.head-row{display:flex;align-items:flex-start;gap:10px}
+.head-row h1{flex:1;min-width:0}
+.gear{
+  flex:none;width:36px;height:36px;border-radius:12px;
+  display:grid;place-items:center;background:#efeafd;
+  transition:transform .2s var(--spring),background .15s;
+}
+.gear:hover{background:#e5ddfc;transform:rotate(22deg)}
+.gear:active{transform:scale(.94)}
+.gear .ic{width:20px;height:20px;display:block}
+.home p{margin:6px 0 0;color:var(--soft);font-size:14px}
+.cols{flex:1;min-height:0;display:flex;gap:8px;align-items:flex-end;margin-top:14px}
+.cols-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;margin-top:14px}
+.cols-wrap .cols{margin-top:0}
+.cols.many{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.cols.many::-webkit-scrollbar{display:none}
+.cols.many .col{flex:0 0 calc((100% - 16px) / 3);scroll-snap-align:start}
+.col-arrow{
+  position:absolute;top:52%;transform:translateY(-50%);z-index:3;
+  width:34px;height:34px;border-radius:50%;
+  background:#fffffff0;border:2px solid var(--ink);
+  box-shadow:0 3px 10px rgba(29,21,70,.18);
+  display:grid;place-items:center;
+  transition:transform .2s var(--spring),opacity .2s;
+}
+.col-arrow.prev{left:-6px}
+.col-arrow.next{right:-6px}
+.col-arrow:hover{transform:translateY(-50%) scale(1.08)}
+.col-arrow:active{transform:translateY(-50%) scale(.94)}
+.col-arrow[hidden]{display:none}
+.col-arrow .ic{width:16px;height:16px;display:block}
+.dots{flex:none;display:flex;justify-content:center;align-items:center;gap:6px;padding:8px 0 10px}
+.dot{
+  width:8px;height:8px;border-radius:99px;background:#cfc9eb;
+  transition:width .25s var(--spring),background .2s;
+}
+.dot[aria-current=true]{width:20px;background:var(--ink)}
+.col{
+  flex:1;min-width:0;max-height:100%;
+  border-radius:22px 22px 0 0;
+  padding:14px 6px 18px;
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+  height:var(--h);
+  background:var(--c);
+  transition:height .35s var(--spring);
+  overflow:auto;scrollbar-width:none;
+}
+.col::-webkit-scrollbar{display:none}
+.col:not(.pale):hover,.col:not(.pale):focus-within{height:min(100%,calc(var(--h) + 20px))}
+.col.pale{background:#e7e4f3;color:var(--soft)}
+.col.pale .face{opacity:.55;filter:saturate(.25)}
+.col .face{width:76px;height:76px;margin-top:-4px;flex:none;transition:transform .35s var(--spring)}
+.col:not(.pale):hover .face{transform:translateY(-6px) rotate(-4deg)}
+.col.here .face{animation:wave 1.9s ease-in-out infinite;transform-origin:50% 80%}
+@keyframes wave{0%,55%,100%{transform:none}65%{transform:translateY(-7px) rotate(-10deg)}75%{transform:translateY(-9px) rotate(10deg)}85%{transform:translateY(-5px) rotate(-7deg)}}
+.col b{font:700 16px/1.2 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin-top:6px;word-break:break-word}
+.col .acc{font-size:13px;line-height:1.3;margin-top:2px;word-break:break-word}
+.col .st{margin-top:8px;background:#ffffffb8;border-radius:20px;padding:3px 9px;font-size:12px;font-weight:600}
+.col.pale .st{background:#ffffff88;color:var(--soft)}
+.col .in{margin-top:10px;font-size:12.5px;font-weight:600;line-height:1.4;word-break:break-word}
+.col .do{
+  margin-top:auto;padding-top:10px;
+}
+.col[data-col]{cursor:pointer}
+.col .do-btn{
+  background:var(--ink);color:#fff;border-radius:14px;
+  padding:9px 11px;font-weight:600;font-size:13px;line-height:1.2;
+  transition:transform .15s;
+}
+.col .do-btn:active{transform:scale(.96)}
+.col .do-btn:disabled{opacity:.65}
+.home-foot{flex:none;display:flex;justify-content:center;padding:8px 0 10px}
+.api-link{
+  font-size:13px;font-weight:600;color:var(--soft);
+  padding:6px 12px;border-radius:12px;
+  text-decoration:underline;text-underline-offset:3px;
+  transition:color .15s,background .15s;
+}
+.api-link:hover{color:var(--ink);background:#efeafd}
+
+/* Top bar & Leader */
+.top{flex:none;background:var(--app);padding:12px 16px 16px;border-radius:0 0 24px 24px}
+.nav{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.nav .sw{margin-left:auto;display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.nav .sw button{width:36px;height:36px;border-radius:12px;display:grid;place-items:center}
+.nav .sw button[aria-pressed=true]{background:#ffffff8c}
+.nav .sw button:disabled{opacity:.38}
+.nav .sw .face{width:27px;height:27px}
+.nav .sw.many{gap:2px}
+.nav .sw.many button{width:32px;height:32px;border-radius:10px}
+.nav .sw.many .face{width:24px;height:24px}
+.nav .sw button.sw-api{
+  width:auto;height:34px;padding:0 10px;border-radius:12px;
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:12.5px;font-weight:600;white-space:nowrap;
+  background:#ffffff54;
+}
+.nav .sw button.sw-api[aria-pressed=true]{background:#ffffffc4}
+.nav .sw button.sw-api .ic{width:15px;height:15px;flex:none;display:block}
+.lnk{font-weight:600;font-size:14px;padding:7px 12px;border-radius:12px;background:#ffffff73}
+.lead{display:flex;gap:12px;align-items:center}
+.lead>.face{width:62px;height:62px;flex:none}
+.say{
+  background:#fff;border-radius:18px 18px 18px 5px;
+  padding:10px 13px;font-size:14px;line-height:1.36;
+  min-height:54px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;
+}
+
+/* Middle scroll area */
+.mid{flex:1;min-height:0;padding:14px 16px 8px;overflow:auto;scrollbar-width:thin}
+
+/* Seats & People */
+.seats{display:flex;gap:8px;flex-wrap:wrap}
+.seat{
+  flex:1 1 0;min-width:86px;text-align:center;font-size:12.5px;line-height:1.25;
+  border-radius:18px;padding:9px 4px 8px;background:#fff;transition:background .2s;
+}
+.seat .ring{height:58px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.seat .ring .face{width:48px;height:48px;margin:0 -9px;flex:none}
+.seat .no{width:48px;height:48px;border-radius:50%;border:2.5px dashed #b9b2dd;display:grid;place-items:center;font-size:22px;color:#8f87ba}
+.seat[aria-pressed=true]{background:var(--sun)}
+.seat[aria-pressed=true] .no{border-color:var(--ink);color:var(--ink);animation:wob 1.3s ease-in-out infinite}
+@keyframes wob{50%{transform:rotate(14deg) scale(1.06)}}
+.seat b{display:block;font-weight:600;margin-top:2px}
+.adv .seats{gap:6px}
+.adv .seat{flex:1 1 calc(33.33% - 6px);min-width:0;padding:7px 2px 6px;font-size:12px}
+.adv .seat .ring{height:46px}
+.adv .seat .ring .face{width:38px;height:38px;margin:0 -10px}
+.adv .seat .no{width:38px;height:38px;font-size:18px}
+
+.ask{display:flex;align-items:baseline;gap:8px;margin:14px 2px 8px}
+.ask b{font-weight:600;font-size:14px}
+.ask button{margin-left:auto;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;flex:none}
+
+.ppl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.who{
+  border-radius:18px;padding:9px 5px 8px;text-align:center;
+  font-size:12px;line-height:1.25;background:#fff;
+  border:2.5px solid transparent;transition:transform .2s var(--spring);
+  word-break:break-word;
+}
+.who:not(:disabled):hover{transform:translateY(-3px)}
+.who .face{width:48px;height:48px;margin:0 auto 5px}
+.who b{display:block;font-weight:600;font-size:13px;line-height:1.2;margin-bottom:2px}
+.who .meta{display:block;color:var(--soft);font-size:11.5px;line-height:1.28}
+.who .tag{display:inline-block;margin-top:3px;padding:1px 6px;border-radius:10px;background:#f0edff;color:var(--ink);font-size:11px;font-weight:600}
+.who[aria-pressed=true]{border-color:var(--ink);background:var(--sun)}
+.who[aria-pressed=true] b::after{content:" ✓"}
+.who[aria-pressed=true] .meta{color:var(--ink)}
+.who.out{opacity:.48;background:#f1eff8;filter:saturate(.35)}
+.who.out .tag{background:#e4dff2;color:var(--soft)}
+.who.add-card{
+  background:#ffffff7a;border:2px dashed #b9b2dd;color:var(--soft);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  min-height:112px;
+}
+.who.add-card:hover{background:#fff;border-color:var(--ink);color:var(--ink)}
+.who.add-card .add-badge{
+  width:42px;height:42px;border-radius:50%;background:#ffe4f0;
+  display:grid;place-items:center;
+}
+.who.add-card .add-badge .ic{width:20px;height:20px;display:block}
+.who.add-card b{font-size:12.5px;margin:0}
+
+/* Effort levels */
+.eff-box{margin-top:14px}
+.eff-title{font-weight:600;font-size:14px;margin:0 2px 8px}
+.eff-list{display:flex;flex-direction:column;gap:7px}
+.eff-row{
+  display:flex;align-items:center;gap:8px;
+  background:#fff;border-radius:16px;padding:8px 10px;
+}
+.eff-row .face{width:32px;height:32px;flex:none}
+.eff-who{flex:1;min-width:0;line-height:1.2}
+.eff-who b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eff-acc{display:block;font-size:11.5px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eff-ctrl{display:flex;align-items:center;gap:7px;flex:none}
+.eff-bars{
+  display:inline-flex;align-items:flex-end;gap:2px;
+  background:#f0edff;border-radius:11px;padding:3px 5px;
+}
+.eff-bar{
+  width:15px;height:26px;display:flex;align-items:flex-end;justify-content:center;
+  border-radius:6px;padding-bottom:2px;
+}
+.eff-bar:hover .bar{opacity:.85}
+.eff-bar .bar{
+  display:block;width:7px;height:var(--bh,12px);border-radius:3px;
+  background:#cbc4e8;transform-origin:50% 100%;
+  transition:background .18s,transform .25s var(--spring);
+}
+.eff-bar.on .bar{background:var(--ink)}
+.eff-val{font-size:12px;font-weight:600;color:var(--ink);min-width:62px;text-align:right}
+
+/* Settings */
+.set-sec{margin-bottom:16px}
+.set-sec:last-child{margin-bottom:4px}
+.set-sec h2{font:700 15px/1.25 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin:0 2px 6px}
+.set-note{margin:0 2px 9px;font-size:13px;color:var(--soft)}
+.set-msg{
+  margin:0 0 9px;background:#fff0f0;border:2px solid #e05a5a;border-radius:14px;
+  padding:8px 12px;font-size:13px;font-weight:500;color:var(--ink);
+}
+.acc-list,.mod-list{display:flex;flex-direction:column;gap:7px}
+.acc-row{
+  background:#fff;border-radius:16px;padding:10px 12px;
+  display:flex;flex-direction:column;gap:8px;
+}
+.acc-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.acc-info{flex:1;min-width:120px}
+.acc-name{font-weight:600;font-size:14px;line-height:1.25;word-break:break-word}
+.acc-sub{font-size:12.5px;color:var(--soft);display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:1px}
+.acc-badge{display:inline-block;padding:1px 7px;border-radius:10px;background:#f0edff;color:var(--ink);font-size:11px;font-weight:600}
+.acc-warn{font-size:12.5px;font-weight:600;color:#b24312;background:#fff3e6;border-radius:10px;padding:5px 9px}
+.acc-wait{font-size:12.5px;font-weight:600;color:var(--soft);background:#f4f1ff;border-radius:10px;padding:6px 10px}
+.acc-acts{display:flex;gap:6px;flex:none;align-items:center}
+.acc-btn{
+  background:#f0edff;color:var(--ink);border-radius:11px;
+  padding:6px 11px;font-weight:600;font-size:12.5px;
+  transition:transform .15s,background .15s;
+}
+.acc-btn:hover:not(:disabled){background:#e5dffc}
+.acc-btn:active{transform:scale(.96)}
+.acc-btn:disabled{opacity:.55}
+.acc-btn.pri{background:var(--ink);color:#fff}
+.acc-btn.pri:hover:not(:disabled){background:#2e2466}
+.acc-btn.dan{background:#ffe5e5;color:#a82424}
+.acc-btn.dan:hover:not(:disabled){background:#ffd4d4}
+.acc-confirm{
+  background:#faf8ff;border:1.5px solid #dfd9f5;border-radius:12px;
+  padding:8px 10px;display:flex;flex-direction:column;gap:8px;font-size:13px;
+}
+.acc-confirm-acts{display:flex;gap:6px;flex-wrap:wrap}
+.acc-add{
+  margin-top:8px;width:100%;background:#fff;border:2px dashed #c4bce6;
+  border-radius:14px;padding:9px 12px;font-weight:600;font-size:13.5px;color:var(--ink);
+  transition:background .15s,border-color .15s;
+}
+.acc-add:hover:not(:disabled){background:#f7f4ff;border-color:var(--ink)}
+.acc-add:disabled{opacity:.6}
+.mod-row{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:#fff;border-radius:16px;padding:11px 13px;text-align:left;
+  transition:transform .15s;
+}
+.mod-row:active{transform:scale(.99)}
+.mod-name{font-weight:600;font-size:14px;line-height:1.25;word-break:break-word}
+.sw-track{
+  flex:none;width:44px;height:26px;border-radius:99px;
+  background:#d8d3ec;padding:3px;display:flex;align-items:center;
+  transition:background .2s;
+}
+.sw-thumb{
+  width:20px;height:20px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 4px rgba(29,21,70,.22);
+  transition:transform .25s var(--spring);
+}
+.mod-row[aria-checked=true] .sw-track{background:var(--ink)}
+.mod-row[aria-checked=true] .sw-thumb{transform:translateX(18px)}
+.mod-row[hidden],.svc-empty[hidden],.set-msg[hidden],.key-link[hidden],.f-opt[hidden],#svc-custom[hidden]{display:none}
+
+/* API services settings */
+.svc-list{display:flex;flex-direction:column;gap:9px;margin-bottom:10px}
+.svc-card{background:#fff;border-radius:18px;overflow:hidden}
+.svc-head{
+  width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;text-align:left;
+  transition:background .15s;
+}
+.svc-head:hover{background:#fff8fb}
+.svc-head .face{width:34px;height:34px;flex:none}
+.svc-info{flex:1;min-width:0}
+.svc-name{display:block;font-weight:700;font-size:14.5px;line-height:1.22;word-break:break-word}
+.svc-count{display:block;font-size:12.5px;color:var(--soft);margin-top:1px}
+.svc-chev{flex:none;width:18px;height:18px;display:block;transition:transform .2s}
+.svc-card.open .svc-chev{transform:rotate(90deg)}
+.svc-body{padding:2px 12px 12px;display:flex;flex-direction:column;gap:9px}
+.svc-ask{margin:0;font-size:13.5px;font-weight:600;color:var(--ink);background:#fff0f6;border-radius:12px;padding:7px 10px}
+.svc-acts{display:flex;flex-wrap:wrap;gap:6px}
+.svc-search{
+  width:100%;font:inherit;font-size:13.5px;color:var(--ink);
+  background:#f7f4ff;border:2px solid #e4dff4;border-radius:12px;
+  padding:8px 11px;
+}
+.svc-search:focus{border-color:var(--ink);background:#fff;outline:none}
+.svc-mods .mod-row{background:#f9f7ff;padding:9px 11px;border-radius:13px}
+.svc-empty{font-size:13px;color:var(--soft);text-align:center;padding:8px 4px}
+.svc-key-form{
+  background:#faf8ff;border:1.5px solid #dfd9f5;border-radius:14px;
+  padding:10px;display:flex;flex-direction:column;gap:8px;
+}
+.svc-form-card{
+  background:#fff;border-radius:18px;padding:13px;
+  display:flex;flex-direction:column;gap:10px;
+}
+.svc-form-card h2{font:700 15px/1.25 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin:0}
+.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.preset-btn{
+  background:#f7f4ff;border:2px solid transparent;border-radius:12px;
+  padding:8px 9px;font-size:13px;font-weight:600;text-align:left;line-height:1.25;
+  word-break:break-word;transition:background .15s,border-color .15s;
+}
+.preset-btn:hover:not(:disabled){background:#efeafd}
+.preset-btn[aria-pressed=true]{background:#fff0f6;border-color:var(--ink)}
+.preset-btn:disabled{opacity:.55}
+.f-grp{display:flex;flex-direction:column;gap:4px}
+.f-grp label{font-size:13px;font-weight:600;color:var(--ink)}
+.f-opt{font-weight:400;color:var(--soft)}
+.f-in{
+  width:100%;font:inherit;font-size:14px;color:var(--ink);
+  background:#f7f4ff;border:2px solid #e4dff4;border-radius:12px;
+  padding:8px 11px;
+}
+.f-in:focus{border-color:var(--ink);background:#fff;outline:none}
+.f-in:disabled{opacity:.6}
+.f-hint{font-size:12px;color:var(--soft);line-height:1.35}
+.key-wrap{display:flex;gap:6px;align-items:stretch}
+.key-wrap .f-in{flex:1;min-width:0}
+.key-eye{
+  flex:none;background:#f0edff;color:var(--ink);border-radius:12px;
+  padding:0 11px;font-size:12.5px;font-weight:600;white-space:nowrap;
+}
+.key-eye:hover:not(:disabled){background:#e5dffc}
+.key-eye:disabled{opacity:.55}
+.key-link{
+  align-self:flex-start;font-size:12.5px;font-weight:600;color:var(--ink);
+  text-decoration:underline;text-underline-offset:3px;
+}
+.f-priv{margin:0;font-size:12.5px;color:var(--soft);line-height:1.38}
+.svc-form-acts{display:flex;gap:8px;margin-top:2px}
+.svc-form-acts .alt{background:#f0edff}
+
+/* Where bar & Footer */
+.where{
+  flex:none;display:flex;gap:8px;justify-content:center;
+  padding:6px 16px 2px;
+}
+.where button{
+  flex:1;padding:7px 10px;border-radius:12px;font-size:13px;font-weight:600;
+  background:#ffffffb0;border:2px solid transparent;color:var(--soft);
+  transition:background .15s,border-color .15s;
+}
+.where button[aria-pressed=true]{background:#fff;border-color:var(--ink);color:var(--ink)}
+.foot{flex:none;padding:8px 16px 16px;display:flex;gap:8px}
+.big{
+  flex:1;background:var(--ink);color:#fff;border-radius:16px;
+  min-height:48px;padding:0 14px;font-weight:600;font-size:15px;
+  transition:transform .15s;
+}
+.big:active{transform:scale(.97)}
+.big:disabled{opacity:.65}
+.alt{background:#fff;border-radius:16px;min-height:48px;padding:0 14px;font-weight:600;font-size:14px}
+.fly{position:fixed;z-index:9;pointer-events:none}
+
+/* Consent */
+.road{position:relative;height:136px;margin:4px 0}
+.road>.face{position:absolute;width:96px;height:96px;top:20px;z-index:1;left:0}
+.road>.to{position:absolute;right:0;top:20px;z-index:1;display:flex}
+.road>.to .face{width:96px;height:96px;margin-left:-36px;animation:eat .8s ease-in-out infinite}
+@keyframes eat{50%{transform:scale(1.05,.95)}}
+.co{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:11px 14px;margin-top:9px;font-weight:600;font-size:15px}
+.co .face{width:42px;height:42px;flex:none}
+.co small{display:block;font-weight:400;font-size:13px;color:var(--soft)}
+.page{width:32px;height:40px;position:absolute;left:56px;top:48px;animation:send 2.4s cubic-bezier(.6,0,.3,1) infinite}
+.page:nth-of-type(3){animation-delay:.8s}
+.page:nth-of-type(4){animation-delay:1.6s}
+@keyframes send{
+  0%{transform:translate(0,0) scale(.6);opacity:0}
+  18%{opacity:1;transform:none}
+  80%{opacity:1;transform:translate(200px,-8px) rotate(10deg)}
+  100%{opacity:0;transform:translate(222px,0) scale(.4)}
+}
+.secnote{color:var(--soft);margin:14px 2px 0;font-size:13.5px}
+
+/* Team Stage */
+.taskline{margin:4px 0 0;font-size:13px;font-weight:600;opacity:.9}
+.subnote{margin:4px 0 0;font-size:13px;opacity:.85}
+.stage{position:relative;flex:1;min-height:240px;overflow:hidden}
+.stage svg.l{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.stage svg.l line,.stage svg.l path{fill:none;stroke:#8f87ba;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:.1 11;vector-effect:non-scaling-stroke}
+.stage svg.l line.on,.stage svg.l path.on{stroke:var(--ink);stroke-width:5;animation:run .5s linear infinite}
+@keyframes run{to{stroke-dashoffset:-11.1}}
+.mem{
+  position:absolute;width:88px;transform:translate(-50%,0);
+  text-align:center;font-size:12px;line-height:1.18;
+}
+.mem .face{width:48px;height:48px;margin:0 auto 2px}
+.mem b{display:block;font-weight:600;word-break:break-word}
+.mem .role{display:block;color:var(--soft);font-size:11px}
+.mem .eff-lbl{display:block;color:var(--ink);font-size:10px;font-weight:600;opacity:.75}
+.stage.dense .mem{width:min(82px,22.5%);font-size:10.5px;line-height:1.12}
+.stage.dense .mem .face{width:34px;height:34px;margin:0 auto 1px}
+.stage.dense .mem .eff-lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage.dense .mem b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.stage.dense .mem .role{font-size:9.5px}
+.stage.dense .mem .eff-lbl{font-size:9px}
+.mem .bob{animation:bob 3.4s ease-in-out infinite;animation-delay:var(--b,0s)}
+@keyframes bob{50%{transform:translateY(-5px)}}
+.stage.dense .mem .bob{animation-name:bob-sm}
+@keyframes bob-sm{50%{transform:translateY(-3px)}}
+.mem.on .bob{animation:work .46s ease-in-out infinite}
+@keyframes work{0%,100%{transform:rotate(-5deg)}50%{transform:translateY(-7px) rotate(5deg)}}
+.mem.off{opacity:.42;transition:opacity .3s}
+.mem .halo{
+  position:absolute;left:50%;top:-6px;width:60px;height:60px;margin-left:-30px;
+  border-radius:50%;background:var(--sun);transform:scale(0);
+  transition:transform .4s var(--spring);z-index:-1;
+}
+.stage.dense .mem .halo{top:-5px;width:44px;height:44px;margin-left:-22px}
+.mem.on .halo{transform:none}
+.conf{position:absolute;width:9px;height:14px;border-radius:2px;left:50%;top:40%;z-index:5;pointer-events:none}
+
+/* Compact viewports (380x560) */
+@media (max-height:660px){
+  h1{font-size:21px}
+  .home{padding:16px 14px 0}
+  .home-foot{padding:5px 0 7px}
+  .cols{margin-top:10px}
+  .col{padding:10px 4px 12px}
+  .col .face{width:58px;height:58px}
+  .col b{font-size:15px}
+  .col .st{margin-top:6px}
+  .col .in{margin-top:6px;font-size:12px}
+  .top{padding:10px 14px 12px}
+  .lead>.face{width:54px;height:54px}
+  .say{min-height:46px;font-size:13.5px;padding:8px 12px}
+  .mid{padding:10px 14px 6px}
+  .seat .ring{height:48px}
+  .seat .ring .face{width:42px;height:42px}
+  .seat .no{width:42px;height:42px}
+  .foot{padding:6px 14px 12px}
+  .big,.alt{min-height:44px}
+  .road{height:112px}
+  .road>.face,.road>.to .face{width:80px;height:80px;top:16px}
+  .page{top:38px}
+}
+@media (max-width:410px){
+  .col{padding-left:3px;padding-right:3px}
+  .col .do-btn{padding:8px 8px;font-size:12.5px}
+  .nav .sw.many button{width:29px;height:29px}
+  .nav .sw.many .face{width:21px;height:21px}
+  .nav .sw button.sw-api{height:30px;padding:0 8px;font-size:12px}
+  .lnk{padding:6px 10px;font-size:13px}
+  .ppl{gap:6px}
+  .who{padding:8px 3px 7px}
+  .who .face{width:42px;height:42px}
+  .eff-val{min-width:54px;font-size:11.5px}
+  .mem{width:82px;font-size:11px}
+  .mem .face{width:44px;height:44px}
+  .mem .halo{width:56px;height:56px;margin-left:-28px}
+  .stage.dense .mem{width:min(78px,22%)}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .page{opacity:1;left:130px}
+  .page:nth-of-type(n+3){display:none}
+}
+</style>
+</head>
+<body>
+<main class="panel" id="panel">
+  <div class="flood" id="flood"></div>
+  <div class="scr" id="scr"></div>
+</main>
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const panel = $('#panel');
+  const floodEl = $('#flood');
+  const scr = $('#scr');
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+  const LANG = /^tr\b/i.test(navigator.language || '') ? 'tr' : 'en';
+  const STR = {
+    tr: {
+      title: 'Ekip paneli',
+      checking: 'Hesaplarına bakıyorum',
+      retry: 'Yeniden dene',
+      loadError: 'Bilgiler alınamadı',
+      homeFound3: 'Bilgisayarında üç uygulama buldum',
+      homeFound2: 'Bilgisayarında iki uygulama buldum',
+      homeFound1: 'Bilgisayarında bir uygulama buldum',
+      homeFoundN: 'Bilgisayarında {n} uygulama buldum',
+      homeFound0: 'Claude Code, Antigravity ya da Codex bulamadım. Birini kurup tekrar aç.',
+      homeSub: 'Hangisinin ekibini kuralım?',
+      homeHere: '{app} ile konuşuyorsun. Ekibini kuralım mı?',
+      notFound: 'Kurulu değil',
+      noLogin: 'Giriş yok',
+      noAnswer: 'Cevap vermedi',
+      askAgain: 'Tekrar bak',
+      loginBtn: 'Giriş yap',
+      loggingIn: 'Bekleniyor',
+      loginTimeout: 'Giriş zaman aşımına uğradı.',
+      signedIn: 'Giriş var',
+      freeCap: 'Ücretsiz',
+      freeLow: 'ücretsiz',
+      accountsN: '{n} hesap',
+      setupTeam: 'Ekip kur',
+      viewTeam: 'Ekibi gör',
+      appsBack: 'Uygulamalar',
+      moreRoles: 'Daha çok rol',
+      lessRoles: 'Daha az rol',
+      pickMany: 'birden çok kişi olur',
+      pickOne: 'bir kişi seç',
+      accountOf: '{a} hesabı',
+      quota: 'kota %{q}',
+      quotaOut: 'kotası bitti',
+      whereEvery: 'Her projede',
+      whereProj: 'Yalnız bu projede',
+      fillSuggested: 'Önerileni doldur',
+      buildTeam: 'Ekibi kur',
+      saving: 'Kaydediliyor…',
+      suggestedMsg: 'Benim önerim bu. Beğenmediğini değiştir.',
+      warnFree: '{name} ücretsiz hesap, çabuk yorulur. Yedek olarak daha iyi.',
+      warnSameCo: 'Yazan ve kontrol eden aynı şirketten. Hata gözden kaçabilir.',
+      leadFirst: 'Ben {app}, ekibin lideriyim. Önce kodu kim yazsın?',
+      leadNext: 'Güzel! Şimdi {role} için birini seç.',
+      leadNextAuditor: 'Güzel! Şimdi işi kim kontrol etsin?',
+      leadReady: 'Bu ekiple çalışırım. Hazırsan kuralım.',
+      needWorker: 'Kodu yazan için birini seçmeden başlayamam.',
+      needAuditor: 'Kontrol eden için birini de seç.',
+      needRole: '{role} için birini seçmeden başlayamam.',
+      consentTitleOne: '{project} dosyalarını bu şirket de görecek',
+      consentTitleMany: '{project} dosyalarını bu şirketler de görecek',
+      forPeople: '{names} için',
+      secretsNote: 'Şunlar verilmez: {list}. Bu izni her projede ayrıca sorarım.',
+      secretsDefault: 'Şifre dosyaların kimseye verilmez. Bu izni her projede ayrıca sorarım.',
+      consentNo: 'Hayır, değiştireyim',
+      consentYes: 'Evet, görebilir',
+      teamTitle: '{app} ekibin',
+      leader: 'lider',
+      idle: 'Hazır. Sohbette işini söylemen yeterli.',
+      freshNote: 'Bu klasör için bu bilgisayarda bir geçmiş açılır, böylece her şey geri alınabilir. İnternete bir şey gitmez.',
+      moreMembers: 've {n} kişi daha',
+      noProjNote: 'Yeni bir projede dosya izni ayrıca sorulur.',
+      edit: 'Değiştir',
+      nowWork: 'Kod yazılıyor',
+      nowTry: 'Gerçek tarayıcıda deneniyor',
+      nowCheck: 'Kontrol ediliyor',
+      nowDone: 'Bitti, sohbette seni bekliyor',
+      noLoginLow: 'giriş yok',
+      effortTitle: 'Ne kadar düşünsün?',
+      effLow: 'Düşük',
+      effMedium: 'Orta',
+      effHigh: 'Yüksek',
+      effXhigh: 'Çok yüksek',
+      effMax: 'En yüksek',
+      effAuto: 'Otomatik',
+      settings: 'Ayarlar',
+      accountsTitle: 'Hesaplar',
+      modelsTitle: 'Modeller',
+      modelsNote: 'Ekip seçerken yalnız açık olanlar görünür.',
+      oneModelMin: 'En az bir model açık kalmalı',
+      mainAccount: 'ana hesap',
+      logoutBtn: 'Çıkış yap',
+      loggingOut: 'Çıkılıyor…',
+      errNoAnswer: 'Uygulama şu an cevap vermiyor, hiçbir şey değişmedi. Biraz sonra tekrar dene.',
+      errInUse: 'Bir ekibin bu hesabı kullanıyor. Önce o ekibi değiştir, sonra kaldır.',
+      errBusy: 'Bu hesapla şu an bir iş yapılıyor. Bitince tekrar dene.',
+      removeBtn: 'Kaldır',
+      confirmLogoutMain: 'Bu, {app} uygulamasının kendisinden de çıkar. Emin misin?',
+      confirmLogoutNamed: 'Bu hesap listeden çıkar. Emin misin?',
+      confirmYes: 'Evet, çık',
+      cancel: 'Vazgeç',
+      addAccount: 'Hesap ekle',
+      signInOpened: 'Açılan pencerede giriş yap',
+      sameAsNote: 'Bu hesap zaten ekli',
+      prevApp: 'Önceki uygulama',
+      nextApp: 'Sonraki uygulama',
+      back: 'Geri',
+      apiModels: 'API modelleri',
+      addModelCard: '+ Model ekle',
+      homeAddApi: 'API anahtarıyla model ekle',
+      apiIntro: 'Anahtarın olan her servisin modellerini ekibine ekleyebilirsin. Servis, kullandıkça senden ücret alır.',
+      addService: 'Servis ekle',
+      otherService: 'Başka bir servis',
+      svcNameLabel: 'Servis adı',
+      svcNamePh: 'Örnek servis',
+      svcUrlLabel: 'Adres',
+      svcUrlPh: 'https://api.ornek.com/v1',
+      svcUrlHint: 'OpenAI uyumlu adres. Bu bilgisayardaki model için http://localhost:11434/v1',
+      svcKeyLabel: 'API anahtarı',
+      svcKeyOpt: 'isteğe bağlı',
+      showKey: 'Göster',
+      hideKey: 'Gizle',
+      whereKey: 'Anahtarı nereden alırım?',
+      keyPrivacy: 'Anahtar yalnız bu bilgisayarda saklanır, ajanlara ve projeye verilmez.',
+      connectBtn: 'Bağlan',
+      checkingBtn: 'Deneniyor…',
+      whichModels: 'Hangi modelleri kullanacaksın?',
+      refreshList: 'Listeyi yenile',
+      refreshing: 'Yenileniyor…',
+      changeKey: 'Anahtarı değiştir',
+      saveKey: 'Kaydet',
+      confirmRemoveSvc: 'Anahtar bu bilgisayardan silinir. Emin misin?',
+      confirmRemoveYes: 'Evet, kaldır',
+      removing: 'Kaldırılıyor…',
+      searchModels: 'Model ara…',
+      noModelMatch: 'Eşleşen model yok',
+      modelsOnCount: '{n} model açık',
+      modelsOnOne: '1 model açık',
+      modelsOnZero: 'Açık model yok',
+      payPerUse: 'kullandıkça ücretli',
+      chooseService: 'Bir servis seç.',
+      errBadKey: 'Servis bu anahtarı kabul etmedi.',
+      errBadUrl: 'Adres https:// ile başlamalı.',
+      errNoService: 'Bu adreste bir model servisi cevap vermedi.',
+      errNoKey: 'Anahtarı da yazman gerekiyor.',
+      errNoModels: 'Servis kullanılabilir bir model göstermedi.',
+      errSvcInUse: 'Bir ekibin bu servisin modelini kullanıyor. Önce o ekibi değiştir.',
+      roles: {
+        worker: 'Kodu yazan',
+        auditor: 'Kontrol eden',
+        tester: 'Test yazan',
+        referee: 'Hakem',
+        architect: 'Mimar',
+        researcher: 'Araştırmacı'
+      }
+    },
+    en: {
+      title: 'Team panel',
+      checking: 'Checking your accounts',
+      retry: 'Try again',
+      loadError: 'Could not load data',
+      homeFound3: 'Found three apps on your computer',
+      homeFound2: 'Found two apps on your computer',
+      homeFound1: 'Found one app on your computer',
+      homeFoundN: 'Found {n} apps on your computer',
+      homeFound0: 'Could not find Claude Code, Antigravity, or Codex. Install one and open this again.',
+      homeSub: 'Which one should we set up?',
+      homeHere: 'You are talking with {app}. Shall we set up its team?',
+      notFound: 'Not installed',
+      noLogin: 'Not signed in',
+      noAnswer: 'No answer',
+      askAgain: 'Check again',
+      loginBtn: 'Sign in',
+      loggingIn: 'Waiting',
+      loginTimeout: 'Sign-in timed out.',
+      signedIn: 'Signed in',
+      freeCap: 'Free',
+      freeLow: 'free',
+      accountsN: '{n} accounts',
+      setupTeam: 'Set up team',
+      viewTeam: 'View team',
+      appsBack: 'Apps',
+      moreRoles: 'More roles',
+      lessRoles: 'Fewer roles',
+      pickMany: 'multiple allowed',
+      pickOne: 'pick one',
+      accountOf: '{a} account',
+      quota: 'quota {q}%',
+      quotaOut: 'out of quota',
+      whereEvery: 'Every project',
+      whereProj: 'This project only',
+      fillSuggested: 'Fill suggested',
+      buildTeam: 'Create team',
+      saving: 'Saving…',
+      suggestedMsg: 'Here is my suggestion. Change anything you like.',
+      warnFree: '{name} is on a free account and tires quickly. Better as a backup.',
+      warnSameCo: 'Coder and reviewer are from the same company. Mistakes could slip through.',
+      leadFirst: 'I am {app}, the team leader. Who should write the code first?',
+      leadNext: 'Nice! Now pick someone for {role}.',
+      leadNextAuditor: 'Nice! Now who should review the work?',
+      leadReady: 'I can work with this team. Ready when you are.',
+      needWorker: 'I cannot start without someone to write the code.',
+      needAuditor: 'Please pick someone to review the work too.',
+      needRole: 'I cannot start without someone for {role}.',
+      consentTitleOne: 'This company will also see {project} files',
+      consentTitleMany: 'These companies will also see {project} files',
+      forPeople: 'for {names}',
+      secretsNote: 'Not shared: {list}. I will ask for this permission in each project.',
+      secretsDefault: 'Your secret files are never shared. I will ask in each project.',
+      consentNo: 'No, let me change',
+      consentYes: 'Yes, they can see',
+      teamTitle: 'Your {app} team',
+      leader: 'leader',
+      idle: 'Ready. Just describe your task in chat.',
+      freshNote: 'This folder gets a history on this computer, so that everything can be undone. Nothing is uploaded.',
+      moreMembers: 'and {n} more',
+      noProjNote: 'File permission will be asked separately in a new project.',
+      edit: 'Edit',
+      nowWork: 'Writing code',
+      nowTry: 'Testing in a real browser',
+      nowCheck: 'Reviewing',
+      nowDone: 'Done, waiting for you in chat',
+      noLoginLow: 'not signed in',
+      effortTitle: 'How hard should it think?',
+      effLow: 'Low',
+      effMedium: 'Medium',
+      effHigh: 'High',
+      effXhigh: 'Very high',
+      effMax: 'Highest',
+      effAuto: 'Automatic',
+      settings: 'Settings',
+      accountsTitle: 'Accounts',
+      modelsTitle: 'Models',
+      modelsNote: 'Only enabled models appear when choosing a team.',
+      oneModelMin: 'At least one model must stay on',
+      mainAccount: 'main account',
+      logoutBtn: 'Sign out',
+      loggingOut: 'Signing out…',
+      errNoAnswer: 'The app does not answer right now, nothing was changed. Try again in a moment.',
+      errInUse: 'One of your teams uses this account. Change that team first, then remove it.',
+      errBusy: 'This account is working right now. Try again when it is done.',
+      removeBtn: 'Remove',
+      confirmLogoutMain: 'This also signs out of {app} itself. Are you sure?',
+      confirmLogoutNamed: 'This account will be removed from the list. Are you sure?',
+      confirmYes: 'Yes, sign out',
+      cancel: 'Cancel',
+      addAccount: 'Add account',
+      signInOpened: 'Sign in in the window that opened',
+      sameAsNote: 'This account is already added',
+      prevApp: 'Previous app',
+      nextApp: 'Next app',
+      back: 'Back',
+      apiModels: 'API models',
+      addModelCard: '+ Add a model',
+      homeAddApi: 'Add a model with an API key',
+      apiIntro: 'Add the models of any service you have a key for. The service charges you for what you use.',
+      addService: 'Add a service',
+      otherService: 'Another service',
+      svcNameLabel: 'Service name',
+      svcNamePh: 'Example service',
+      svcUrlLabel: 'Address',
+      svcUrlPh: 'https://api.example.com/v1',
+      svcUrlHint: 'OpenAI compatible address. For a model on this computer: http://localhost:11434/v1',
+      svcKeyLabel: 'API key',
+      svcKeyOpt: 'optional',
+      showKey: 'Show',
+      hideKey: 'Hide',
+      whereKey: 'Where do I get a key?',
+      keyPrivacy: 'The key stays on this computer. Agents and projects never get it.',
+      connectBtn: 'Connect',
+      checkingBtn: 'Checking…',
+      whichModels: 'Which models will you use?',
+      refreshList: 'Refresh list',
+      refreshing: 'Refreshing…',
+      changeKey: 'Change key',
+      saveKey: 'Save',
+      confirmRemoveSvc: 'The key will be deleted from this computer. Are you sure?',
+      confirmRemoveYes: 'Yes, remove',
+      removing: 'Removing…',
+      searchModels: 'Search models…',
+      noModelMatch: 'No matching models',
+      modelsOnCount: '{n} models on',
+      modelsOnOne: '1 model on',
+      modelsOnZero: 'No models on',
+      payPerUse: 'pay per use',
+      chooseService: 'Choose a service.',
+      errBadKey: 'The service did not accept this key.',
+      errBadUrl: 'The address must start with https://.',
+      errNoService: 'No model service answered at this address.',
+      errNoKey: 'You also need to enter the key.',
+      errNoModels: 'The service did not list any usable models.',
+      errSvcInUse: 'One of your teams uses a model from this service. Change that team first.',
+      roles: {
+        worker: 'Coder',
+        auditor: 'Reviewer',
+        tester: 'Tester',
+        referee: 'Referee',
+        architect: 'Architect',
+        researcher: 'Researcher'
+      }
+    }
+  };
+  const T = STR[LANG];
+  document.documentElement.lang = LANG;
+  document.title = T.title;
+  panel.setAttribute('aria-label', T.title);
+
+  const t = (k, v) => {
+    let s = T[k] ?? k;
+    if (v) for (const [a, b] of Object.entries(v)) s = s.replaceAll(`{${a}}`, () => String(b));
+    return s;
+  };
+  const roleLabel = (id) => T.roles[id] || id;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const API_TAB = '__api__';
+  const VISUAL = {
+    claude: { c: '#ff9248', t: '#fff0e5', h: '80%' },
+    agy:    { c: '#62a8ff', t: '#e6f1ff', h: '92%' },
+    codex:  { c: '#3fd39b', t: '#e2faf0', h: '72%' },
+    gemini: { c: '#b49bff', t: '#f0ebff', h: '84%' },
+    api:    { c: '#ff9fc6', t: '#fff0f6', h: '76%' },
+    other:  { c: '#ffd84d', t: '#fff7d6', h: '76%' }
+  };
+  const isApiId = (id) => id === API_TAB || id === 'api' || (!appById(id) && !!serviceById(id));
+  const vis = (id) => isApiId(id) ? VISUAL.api : (VISUAL[id] || VISUAL.other);
+  const SHAPE = {
+    claude: 'M50 4c9 0 12 9 20 11s16-2 21 6-2 15 0 24 9 12 5 21-14 5-20 12-5 17-14 19-15-7-24-7-16 9-25 5-4-15-9-22S4 64 4 54s10-12 13-20-1-18 7-23 17 1 26-7z',
+    agy:    'M50 5c12 0 18 13 25 27s19 30 17 43-15 20-42 20S10 88 8 75s10-29 17-43S38 5 50 5z',
+    codex:  'M50 4c7 0 30 13 35 18s6 14 6 28-1 24-6 29-28 17-35 17-30-12-35-17-6-15-6-29 1-23 6-28S43 4 50 4z',
+    gemini: 'M50 5c10 0 15 13 22 20s22 13 22 25-14 18-22 25-12 20-22 20-15-13-22-20S6 62 6 50s14-18 22-25S40 5 50 5z',
+    api:    'M26 24h4V12a5 5 0 0 1 10 0v12h20V12a5 5 0 0 1 10 0v12h4c10 0 15 6 15 16v28c0 16-10 26-39 26S11 84 11 68V40c0-10 5-16 15-16z',
+    other:  'M50 7c22 0 36 3 41 11s5 22 5 32-1 24-5 32-19 11-41 11-36-3-41-11-5-22-5-32 1-24 5-32S28 7 50 7z'
+  };
+
+  function face(id, acc = '', fill = '') {
+    const k = isApiId(id) ? 'api' : (SHAPE[id] ? id : 'other');
+    const y = k === 'agy' ? 60 : k === 'api' ? 56 : 50;
+    const b = (Math.random() * 4).toFixed(1);
+    return `<svg class="face" viewBox="0 0 100 100" aria-hidden="true" style="--b:-${b}s">${
+      acc === 'ant' ? '<path d="M50 8V-7" stroke="#1d1546" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="-10" r="6" fill="#ffd84d"/>' : ''
+    }<path d="${SHAPE[k]}" fill="${fill || vis(id).c}" stroke="#1d1546" stroke-width="3.5"/><g class="lid"><ellipse cx="35" cy="${y}" rx="11" ry="13" fill="#fff"/><ellipse cx="65" cy="${y}" rx="11" ry="13" fill="#fff"/><g class="eye"><circle cx="35" cy="${y}" r="5.5" fill="#1d1546"/><circle cx="65" cy="${y}" r="5.5" fill="#1d1546"/></g></g>${
+      acc === 'gls' ? `<g fill="none" stroke="#1d1546" stroke-width="4"><circle cx="35" cy="${y}" r="16"/><circle cx="65" cy="${y}" r="16"/></g>` : ''
+    }<path d="M42 ${y + 22}q8 7 16 0" fill="none" stroke="#1d1546" stroke-width="4" stroke-linecap="round"/>${
+      acc === 'bow' ? '<path d="M50 90l-15-8v16zM50 90l15-8v16z" fill="#ffd84d" stroke="#1d1546" stroke-width="3" stroke-linejoin="round"/>' : ''
+    }${
+      acc === 'crown' ? `<path d="M30 ${k === 'agy' ? 14 : 12}l-3-22 12 9 11-14 11 14 12-9-3 22z" fill="#ffd84d" stroke="#1d1546" stroke-width="3.5" stroke-linejoin="round"/>` : ''
+    }</svg>`;
+  }
+
+  function accessoryFor(p) {
+    if (!p || p.api) return '';
+    const n = (p.name || '').toLowerCase();
+    if (n.includes('carbon')) return 'gls';
+    if (n.includes('opus')) return 'bow';
+    if (p.app === 'agy') return 'ant';
+    return '';
+  }
+  const personFace = (p) => face(p ? (p.api ? 'api' : p.app) : 'agy', accessoryFor(p));
+
+  addEventListener('pointermove', (e) => {
+    if (calm) return;
+    for (const g of $$('.eye')) {
+      const svg = g.ownerSVGElement;
+      if (!svg || svg.closest('.trio')) continue;
+      const r = svg.getBoundingClientRect();
+      const x = e.clientX - r.left - r.width / 2;
+      const y = e.clientY - r.top - r.height / 2;
+      const d = Math.hypot(x, y) || 1;
+      g.setAttribute('transform', `translate(${(x / d * 4.5).toFixed(1)} ${(y / d * 5).toFixed(1)})`);
+    }
+  });
+
+  const ani = (el, k, o) => (calm || !el ? null : el.animate(k, { fill: 'backwards', easing: 'cubic-bezier(.3,1.45,.5,1)', duration: 520, ...o }));
+  let timers = [];
+  let cleanups = [];
+  let stageRo = null;
+  let viewGen = 0;
+  const later = (f, ms) => { const id = setTimeout(f, ms); timers.push(id); return id; };
+  const onClean = (fn) => cleanups.push(fn);
+  const halt = () => {
+    viewGen++;
+    timers.forEach(clearTimeout);
+    timers = [];
+    cleanups.forEach((f) => { try { f(); } catch {} });
+    cleanups = [];
+    if (stageRo) { stageRo.disconnect(); stageRo = null; }
+  };
+
+  async function api(url, body) {
+    const opts = {
+      method: body ? 'POST' : 'GET',
+      headers: body ? { 'x-ekip': '1', 'content-type': 'application/json' } : { 'x-ekip': '1' },
+      cache: 'no-store'
+    };
+    if (body) opts.body = JSON.stringify(body);
+    const res = await fetch(url, opts);
+    let data = null;
+    try { data = await res.json(); } catch {}
+    if (!res.ok || (data && data.error)) {
+      const known = { in_use: 'errInUse', busy: 'errBusy', no_answer: 'errNoAnswer' }[data?.code];
+      const err = new Error(known ? t(known) : (data && data.error) || `HTTP ${res.status}`);
+      err.code = data?.code || '';
+      err.rawError = (data && data.error) || '';
+      throw err;
+    }
+    return data;
+  }
+
+  function serviceErr(e) {
+    const map = {
+      bad_key: 'errBadKey',
+      bad_url: 'errBadUrl',
+      no_service: 'errNoService',
+      no_key: 'errNoKey',
+      no_models: 'errNoModels',
+      in_use: 'errSvcInUse'
+    };
+    const k = map[e?.code];
+    return k ? t(k) : (e?.rawError || e?.message || t('loadError'));
+  }
+
+  let data = null;
+  let currentView = 'loading';
+  let currentApp = 'agy';
+  let settingsApp = 'agy';
+  let settingsReturn = null;
+  let activeSeat = 'worker';
+  let adv = false;
+  let draft = {};
+  let whereChoice = 'everywhere';
+  let confirmLogout = null;
+  let confirmRemoveSvc = null;
+  let changeKeySvc = null;
+  let addServiceOpen = false;
+  let justAddedServiceId = null;
+  const openServices = new Set();
+  const svcSearch = new Map();
+  let didHint = false;
+  let modelReqGen = 0, modelSaving = 0;
+  const loginPolls = new Map();
+  const accountPolls = new Map();
+  const celebratedTasks = new Set();
+
+  const EFFORT_KEYS = { '': 'effAuto', low: 'effLow', medium: 'effMedium', high: 'effHigh', xhigh: 'effXhigh', max: 'effMax' };
+  const effortLabel = (id) => t(EFFORT_KEYS[id || ''] || 'effAuto');
+
+  const appById = (id) => (data?.apps || []).find((a) => a.id === id);
+  const serviceById = (id) => (data?.services || []).find((s) => s.id === id);
+  const sourceById = (id) => appById(id) || serviceById(id);
+  const matchesPerson = (spec, p) => !!p && (p.spec === spec || (p.efforts || []).some((e) => e.spec === spec));
+  const personBySpec = (spec) => (data?.people || []).find((p) => matchesPerson(spec, p));
+  const samePerson = (a, b) => {
+    if (a === b) return true;
+    const pa = personBySpec(a);
+    const pb = personBySpec(b);
+    return !!(pa && pb && pa === pb);
+  };
+  const effortOfSpec = (spec) => {
+    const p = personBySpec(spec);
+    if (!p) return '';
+    if (p.spec === spec) return p.effort || '';
+    const hit = (p.efforts || []).find((e) => e.spec === spec);
+    return hit ? (hit.id || '') : (p.effort || '');
+  };
+  const dedupeByPerson = (list) => {
+    const out = [];
+    for (const sp of list) {
+      if (!out.some((x) => samePerson(x, sp))) out.push(sp);
+    }
+    return out;
+  };
+  const roleById = (id) => (data?.roles || []).find((r) => r.id === id);
+  const isOut = (p) => p && typeof p.quota === 'number' && p.quota <= 2;
+  const isDisabledPerson = (p) => !!(p && (p.off || isOut(p)));
+
+  function theme(id) {
+    const v = vis(id);
+    panel.style.setProperty('--app', v.c);
+    panel.style.setProperty('--tint', v.t);
+  }
+
+  function paint(id) {
+    currentApp = id;
+    theme(id);
+  }
+
+  function flood(from, id, then) {
+    const v = vis(id);
+    const p = panel.getBoundingClientRect();
+    const r = from.getBoundingClientRect();
+    floodEl.style.background = v.c;
+    floodEl.style.zIndex = 4;
+    const x = r.left + r.width / 2 - p.left;
+    const y = r.top + r.height / 2 - p.top;
+    const done = () => {
+      then();
+      floodEl.style.background = v.t;
+      const o = ani(floodEl, [{ opacity: 1, background: v.c }, { opacity: 0, background: v.c }], { duration: 260, easing: 'ease-out' });
+      (o ? o.finished : Promise.resolve()).then(() => { floodEl.style.zIndex = 0; });
+    };
+    const g = ani(floodEl, [
+      { clipPath: `circle(20px at ${x}px ${y}px)` },
+      { clipPath: `circle(1100px at ${x}px ${y}px)` }
+    ], { duration: 430, easing: 'cubic-bezier(.5,0,.2,1)' });
+    g ? g.finished.then(done) : done();
+  }
+
+  function initDraftFor(id) {
+    const a = appById(id);
+    draft = {};
+    for (const r of (data?.roles || [])) {
+      const saved = a?.team?.roles?.[r.id];
+      draft[r.id] = Array.isArray(saved) ? dedupeByPerson(saved) : [];
+    }
+    whereChoice = (a?.team?.follows === false || a?.team?.where === 'project') ? 'project' : 'everywhere';
+    const basic = (data?.roles || []).filter((r) => r.basic);
+    activeSeat = (basic[0] || data?.roles?.[0])?.id || 'worker';
+    adv = false;
+  }
+
+  function openApp(id) {
+    paint(id);
+    initDraftFor(id);
+    const a = appById(id);
+    if (a && a.team) showTeam(false);
+    else showPick();
+  }
+
+  /* Loading & initial state */
+  function showLoading() {
+    halt();
+    currentView = 'loading';
+    floodEl.style.background = 'var(--paper)';
+    scr.innerHTML = `<div class="scr"><div class="center">
+      <div class="trio">${face('claude', '', vis('claude').t)}${face('agy', '', vis('agy').t)}${face('codex', '', vis('codex').t)}</div>
+      <h1 aria-live="polite">${esc(t('checking'))}</h1>
+    </div></div>`;
+  }
+
+  function showLoadError(msg) {
+    halt();
+    currentView = 'error';
+    floodEl.style.background = 'var(--paper)';
+    scr.innerHTML = `<div class="scr"><div class="center">
+      <div class="trio">${face('claude', '', vis('claude').t)}${face('agy', '', vis('agy').t)}${face('codex', '', vis('codex').t)}</div>
+      <h1>${esc(t('loadError'))}</h1>
+      <div class="errbox" role="alert"><span>${esc(msg)}</span><button type="button" class="retry" id="retry">${esc(t('retry'))}</button></div>
+    </div></div>`;
+    $('#retry').addEventListener('click', loadInitial);
+  }
+
+  async function loadInitial() {
+    showLoading();
+    const gen = viewGen;
+    try {
+      const next = await api('/api/state');
+      if (gen !== viewGen) return;
+      data = next;
+      showHome(true);
+    } catch (e) {
+      if (gen !== viewGen) return;
+      showLoadError(e.message || t('loadError'));
+    }
+  }
+
+  const GEAR_SVG = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#1d1546" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+  const KEY_SVG = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#1d1546" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="14" r="4.5"/><path d="M11.5 11L20 3.5M17 6l2.5 2.5M14.5 8.5L17 11"/></svg>';
+  const CHEV_L = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#1d1546" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+  const CHEV_R = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#1d1546" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+
+  /* Home screen */
+  function showHome(first = false, errMsg = '') {
+    halt();
+    currentView = 'home';
+    floodEl.style.background = 'var(--paper)';
+    const apps = data?.apps || [];
+    const foundCount = apps.filter((a) => a.found).length;
+    const many = apps.length > 3;
+    const headline = foundCount === 3 ? t('homeFound3')
+      : foundCount === 2 ? t('homeFound2')
+      : foundCount === 1 ? t('homeFound1')
+      : foundCount > 0 ? t('homeFoundN', { n: foundCount })
+      : t('homeFound0');
+    const hereApp = data?.here ? appById(data.here) : null;
+    const highlightHere = !!(hereApp && hereApp.found && !hereApp.team);
+    const subline = foundCount === 0 ? '' : (highlightHere ? t('homeHere', { app: hereApp.name }) : t('homeSub'));
+
+    const colsInner = apps.map((a) => {
+      const v = vis(a.id);
+      const h = a.found ? v.h : '62%';
+      const isHere = highlightHere && a.id === hereApp.id;
+      if (!a.found) {
+        return `<div class="col pale" style="--c:${v.c};--h:${h}">
+          ${face(a.id, '', '#f3f1fa')}
+          <b>${esc(a.name)}</b>
+          <span class="st">${esc(t('notFound'))}</span>
+        </div>`;
+      }
+      if (a.login === 'unknown' && !loginPolls.has(a.id)) {
+        return `<div class="col" data-col="${esc(a.id)}" style="--c:${v.c};--h:${h}">
+          ${face(a.id, '', v.t)}
+          <b>${esc(a.name)}</b>
+          <span class="st">${esc(t('noAnswer'))}</span>
+          <div class="do"><button type="button" class="do-btn" data-again>${esc(t('askAgain'))}</button></div>
+        </div>`;
+      }
+      if (a.login !== 'ok') {
+        const waiting = loginPolls.has(a.id);
+        return `<div class="col" data-col="${esc(a.id)}" style="--c:${v.c};--h:${h}">
+          ${face(a.id, '', v.t)}
+          <b>${esc(a.name)}</b>
+          <span class="st">${esc(t('noLogin'))}</span>
+          <span class="in">${(a.models || []).map(esc).join('<br>')}</span>
+          <div class="do"><button type="button" class="do-btn" data-login="${esc(a.id)}"${waiting ? ' disabled' : ''}>${esc(waiting ? t('loggingIn') : t('loginBtn'))}</button></div>
+        </div>`;
+      }
+      const accs = a.accounts || [];
+      const accText = accs.length > 1 ? t('accountsN', { n: accs.length }) : (accs[0]?.who || '');
+      const stText = a.free ? t('freeCap') : t('signedIn');
+      const btnText = a.team ? t('viewTeam') : t('setupTeam');
+      return `<div class="col${isHere ? ' here' : ''}" data-col="${esc(a.id)}" style="--c:${v.c};--h:${h}">
+        ${face(a.id, '', v.t)}
+        <b>${esc(a.name)}</b>
+        ${accText ? `<span class="acc">${esc(accText)}</span>` : ''}
+        <span class="st">${esc(stText)}</span>
+        <span class="in">${(a.models || []).map(esc).join('<br>')}</span>
+        <div class="do"><button type="button" class="do-btn" data-open="${esc(a.id)}">${esc(btnText)}</button></div>
+      </div>`;
+    }).join('');
+
+    const pages = many ? apps.length - 2 : 0;
+    const colsHtml = many
+      ? `<div class="cols-wrap">
+          <button type="button" class="col-arrow prev" id="cprev" aria-label="${esc(t('prevApp'))}" hidden>${CHEV_L}</button>
+          <div class="cols many" id="cols">${colsInner}</div>
+          <button type="button" class="col-arrow next" id="cnext" aria-label="${esc(t('nextApp'))}">${CHEV_R}</button>
+          <div class="dots" id="dots">${Array.from({ length: pages }, (_, i) =>
+            `<button type="button" class="dot" data-dot="${i}" aria-label="${i + 1} / ${pages}" aria-current="${i === 0 ? 'true' : 'false'}"></button>`
+          ).join('')}</div>
+        </div>`
+      : `<div class="cols" id="cols">${colsInner}</div>`;
+
+    scr.innerHTML = `<div class="scr home">
+      <div class="head">
+        <div class="head-row">
+          <h1>${esc(headline)}</h1>
+          ${foundCount > 0 ? `<button type="button" class="gear" id="gear" aria-label="${esc(t('settings'))}" title="${esc(t('settings'))}">${GEAR_SVG}</button>` : ''}
+        </div>
+        ${subline ? `<p aria-live="polite">${esc(subline)}</p>` : ''}
+        ${errMsg ? `<div class="errbox" role="alert"><span>${esc(errMsg)}</span><button type="button" class="retry" id="hretry">${esc(t('retry'))}</button></div>` : ''}
+      </div>
+      ${colsHtml}
+      <div class="home-foot">
+        <button type="button" class="api-link" id="home-api">${esc(t('homeAddApi'))}</button>
+      </div>
+    </div>`;
+
+    if (errMsg && $('#hretry')) {
+      $('#hretry').addEventListener('click', loadInitial);
+    }
+
+    if ($('#home-api')) {
+      $('#home-api').addEventListener('click', () => {
+        settingsReturn = null;
+        confirmLogout = null;
+        confirmRemoveSvc = null;
+        changeKeySvc = null;
+        showSettings(API_TAB, true);
+      });
+    }
+
+    if ($('#gear')) {
+      $('#gear').addEventListener('click', () => {
+        const target = (hereApp && hereApp.found) ? hereApp.id : (apps.find((a) => a.found)?.id || apps[0]?.id);
+        if (!target) return;
+        settingsReturn = null;
+        confirmLogout = null;
+        if (calm) {
+          showSettings(target, false);
+          return;
+        }
+        const wrap = $('.cols-wrap') || $('#cols');
+        const out = ani(wrap, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(110%)', opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
+        (out ? out.finished : Promise.resolve()).then(() => showSettings(target, true));
+      });
+    }
+
+    const colEls = $$('.col');
+    colEls.forEach((c, i) => {
+      const idx = Math.min(i, 3);
+      ani(c, [{ transform: 'translateY(110%)' }, { transform: 'none' }], { delay: (first ? 160 : 40) + idx * 110, duration: 640 });
+      ani($('.face', c), [{ transform: 'translateY(50px) scale(.3)' }, { transform: 'none' }], { delay: (first ? 460 : 280) + idx * 110, duration: 520 });
+    });
+
+    if (many) {
+      const colsEl = $('#cols');
+      const prevBtn = $('#cprev');
+      const nextBtn = $('#cnext');
+      const dotEls = $$('[data-dot]');
+      const maxIdx = Math.max(0, apps.length - 3);
+      let rafId = 0;
+
+      const stepSize = () => {
+        const firstCol = colEls[0];
+        return firstCol ? firstCol.offsetWidth + 8 : 140;
+      };
+      const curIndex = () => Math.max(0, Math.min(maxIdx, Math.round(colsEl.scrollLeft / stepSize())));
+      const syncCarousel = () => {
+        const maxScroll = Math.max(0, colsEl.scrollWidth - colsEl.clientWidth);
+        if (prevBtn) prevBtn.hidden = colsEl.scrollLeft <= 4;
+        if (nextBtn) nextBtn.hidden = colsEl.scrollLeft >= maxScroll - 4;
+        const idx = curIndex();
+        dotEls.forEach((d, i) => d.setAttribute('aria-current', i === idx ? 'true' : 'false'));
+      };
+      const scrollToX = (targetX, duration = 340, done = null) => {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        const maxScroll = Math.max(0, colsEl.scrollWidth - colsEl.clientWidth);
+        const to = Math.max(0, Math.min(maxScroll, targetX));
+        if (calm || duration <= 0) {
+          colsEl.scrollLeft = to;
+          syncCarousel();
+          if (done) done();
+          return;
+        }
+        const from = colsEl.scrollLeft;
+        const start = performance.now();
+        colsEl.style.scrollSnapType = 'none';
+        const tick = (now) => {
+          const p = Math.min(1, (now - start) / duration);
+          const ease = 1 - Math.pow(1 - p, 3);
+          colsEl.scrollLeft = from + (to - from) * ease;
+          syncCarousel();
+          if (p < 1) {
+            rafId = requestAnimationFrame(tick);
+          } else {
+            rafId = 0;
+            if (!done) colsEl.style.scrollSnapType = '';
+            syncCarousel();
+            if (done) done();
+          }
+        };
+        rafId = requestAnimationFrame(tick);
+      };
+      const goIndex = (nextIdx) => {
+        const fromIdx = curIndex();
+        const clamped = Math.max(0, Math.min(maxIdx, nextIdx));
+        if (clamped === fromIdx) return;
+        const dir = clamped > fromIdx ? 1 : -1;
+        if (!calm) {
+          const leaveCol = colEls[dir > 0 ? fromIdx : fromIdx + 2];
+          const arriveCol = colEls[dir > 0 ? clamped + 2 : clamped];
+          if (leaveCol) {
+            ani($('.face', leaveCol), [
+              { transform: 'none' },
+              { transform: `translateX(${dir > 0 ? -6 : 6}px) rotate(${dir > 0 ? -12 : 12}deg)`, offset: .45 },
+              { transform: 'none' }
+            ], { duration: 360, easing: 'ease-out' });
+          }
+          if (arriveCol) {
+            ani($('.face', arriveCol), [
+              { transform: 'translateY(16px) scale(.8)' },
+              { transform: 'translateY(-7px) scale(1.07)', offset: .6 },
+              { transform: 'none' }
+            ], { duration: 460 });
+          }
+        }
+        scrollToX(clamped * stepSize(), 360);
+      };
+
+      colsEl.addEventListener('scroll', syncCarousel, { passive: true });
+      prevBtn?.addEventListener('click', () => goIndex(curIndex() - 1));
+      nextBtn?.addEventListener('click', () => goIndex(curIndex() + 1));
+      dotEls.forEach((d) => d.addEventListener('click', () => goIndex(Number(d.dataset.dot))));
+      let wheel = 0, wheelAt = 0, wheelEnd = 0;
+      colsEl.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || e.deltaY === 0) return;
+        const col = e.target.closest('.col');
+        if (col && col.scrollHeight > col.clientHeight + 2) {
+          const atTop = col.scrollTop <= 0 && e.deltaY < 0;
+          const atBot = col.scrollTop + col.clientHeight >= col.scrollHeight - 1 && e.deltaY > 0;
+          if (!atTop && !atBot) return;
+        }
+        e.preventDefault();
+        wheel += e.deltaY;      // small steps of a touchpad add up to one app
+        clearTimeout(wheelEnd); wheelEnd = setTimeout(() => { wheel = 0; }, 180);
+        if (Math.abs(wheel) < 50 || Date.now() - wheelAt < 380) return;
+        goIndex(curIndex() + (wheel > 0 ? 1 : -1)); wheel = 0; wheelAt = Date.now();
+      }, { passive: false });
+
+      const onKey = (e) => {
+        if (currentView !== 'home') return;
+        if (e.key === 'ArrowRight') { e.preventDefault(); goIndex(curIndex() + 1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); goIndex(curIndex() - 1); }
+      };
+      document.addEventListener('keydown', onKey);
+      addEventListener('resize', syncCarousel);
+      onClean(() => {
+        document.removeEventListener('keydown', onKey);
+        removeEventListener('resize', syncCarousel);
+        if (rafId) cancelAnimationFrame(rafId);
+      });
+
+      syncCarousel();
+      if (!didHint && !calm) {
+        didHint = true;
+        const gen = viewGen;
+        later(() => {
+          if (gen !== viewGen || colsEl.scrollLeft > 2) return;
+          scrollToX(44, 300, () => {
+            if (gen !== viewGen) return;
+            later(() => {
+              if (gen !== viewGen) return;
+              if (!rafId) scrollToX(0, 360);
+            }, 100);
+          });
+        }, 950);
+      }
+    }
+
+    $$('.col[data-col]').forEach((c) => c.addEventListener('click', (e) => { if (!e.target.closest('button')) $('.do-btn', c)?.click(); }));      // the whole column, not only its button
+    $$('[data-open]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.open;
+        const col = btn.closest('.col') || btn;
+        flood(col, id, () => openApp(id));
+      });
+    });
+
+    $$('[data-again]').forEach((btn) => btn.addEventListener('click', loadInitial));
+    $$('[data-login]').forEach((btn) => {
+      btn.addEventListener('click', () => startLogin(btn.dataset.login, btn));
+    });
+  }
+
+  function scheduleLoginPoll(appId) {
+    const entry = loginPolls.get(appId);
+    if (!entry) return;
+    entry.timerId = setTimeout(async () => {
+      if (!loginPolls.has(appId)) return;
+      try {
+        const next = await api('/api/state');
+        if (!loginPolls.has(appId)) return;
+        data = next;
+        const updated = appById(appId);
+        if (updated && updated.login === 'ok') {
+          loginPolls.delete(appId);
+          if (currentView === 'home') showHome(false);
+          else {
+            $$('[data-sw]').forEach((b) => {
+              const a2 = appById(b.dataset.sw);
+              if (a2) b.disabled = !(a2.found && a2.login === 'ok');
+            });
+          }
+          return;
+        }
+      } catch (e) {
+        loginPolls.delete(appId);
+        if (currentView === 'home') showHome(false, e.message);
+        return;
+      }
+      if (Date.now() >= entry.deadline) {
+        loginPolls.delete(appId);
+        if (currentView === 'home') showHome(false, t('loginTimeout'));
+        return;
+      }
+      scheduleLoginPoll(appId);
+    }, 3000);
+  }
+
+  async function startLogin(appId, btn) {
+    if (loginPolls.has(appId)) return;
+    const a = appById(appId);
+    if (!a) return;
+    loginPolls.set(appId, { timerId: null, deadline: Date.now() + 180000 });
+    btn.disabled = true;
+    btn.textContent = t('loggingIn');
+    const acc = (a.accounts || []).find((x) => x.login !== 'ok')?.id ?? a.accounts?.[0]?.id ?? '';
+    try {
+      await api('/api/login', { app: appId, account: acc });
+    } catch (e) {
+      loginPolls.delete(appId);
+      if (currentView === 'home') showHome(false, e.message);
+      return;
+    }
+    scheduleLoginPoll(appId);
+  }
+
+  /* Navigation bar */
+  function navHtml() {
+    const apps = data?.apps || [];
+    return `<div class="nav">
+      <button type="button" class="lnk" id="bk">${esc(t('appsBack'))}</button>
+      <div class="sw${apps.length > 3 ? ' many' : ''}">${apps.map((a) => {
+        const ready = a.found && a.login === 'ok';
+        return `<button type="button" data-sw="${esc(a.id)}" aria-pressed="${a.id === currentApp}" aria-label="${esc(a.name)}" title="${esc(a.name)}"${ready ? '' : ' disabled'}>${face(a.id)}</button>`;
+      }).join('')}</div>
+    </div>`;
+  }
+
+  function bindNav() {
+    $('#bk').addEventListener('click', () => showHome(false));
+    $$('[data-sw]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.dataset.sw;
+        if (id !== currentApp && !b.disabled) {
+          flood(b, id, () => openApp(id));
+        }
+      });
+    });
+  }
+
+  /* Leader speech */
+  function talk() {
+    const a = appById(currentApp);
+    const needed = (data?.roles || []).filter((r) => r.need);
+    const miss = needed.find((r) => !(draft[r.id] || []).length);
+    if (miss) {
+      if (miss.id === 'worker') return t('leadFirst', { app: a?.name || currentApp });
+      if (miss.id === 'auditor') return t('leadNextAuditor');
+      return t('leadNext', { role: roleLabel(miss.id) });
+    }
+    const chosenSpecs = Object.values(draft).flat();
+    for (const sp of chosenSpecs) {
+      const p = personBySpec(sp);
+      if (p && p.free) return t('warnFree', { name: p.name });
+    }
+    const ws = draft.worker || [];
+    const as = draft.auditor || [];
+    if (ws.length && as.length) {
+      const companies = new Set();
+      for (const sp of [...ws, ...as]) {
+        const p = personBySpec(sp);
+        const pa = p ? sourceById(p.app) : null;
+        if (pa && pa.company) companies.add(pa.company);
+      }
+      if (companies.size === 1) return t('warnSameCo');
+    }
+    return t('leadReady');
+  }
+
+  /* Choosing screen */
+  function showPick(sayMsg = '', retryFn = null) {
+    halt();
+    currentView = 'pick';
+    const v = vis(currentApp);
+    floodEl.style.background = v.t;
+    const allRoles = data?.roles || [];
+    const hasExtra = allRoles.some((r) => !r.basic);
+    const visibleRoles = adv ? allRoles : allRoles.filter((r) => r.basic);
+    if (!visibleRoles.some((r) => r.id === activeSeat)) {
+      activeSeat = (visibleRoles[0] || allRoles[0])?.id || 'worker';
+    }
+    const curRole = roleById(activeSeat) || { id: activeSeat, many: false, need: false };
+    const selected = draft[activeSeat] || [];
+    const rawPpl = data?.people || [];
+    const ppl = [
+      ...rawPpl.filter((p) => p.app === currentApp),
+      ...rawPpl.filter((p) => p.app !== currentApp)
+    ];
+    const hasProj = !!data?.project;
+
+    scr.innerHTML = `<div class="scr${adv ? ' adv' : ''}">
+      <div class="top">
+        ${navHtml()}
+        <div class="lead">
+          ${face(currentApp, 'crown')}
+          <div class="say" aria-live="polite">
+            <span>${esc(sayMsg || talk())}</span>
+            ${retryFn ? `<button type="button" class="retry" id="sretry">${esc(t('retry'))}</button>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="mid">
+        <div class="seats">${visibleRoles.map((r) => {
+          const list = draft[r.id] || [];
+          const faces = list.map((sp) => personFace(personBySpec(sp))).join('');
+          return `<button type="button" class="seat" data-r="${esc(r.id)}" aria-pressed="${r.id === activeSeat}">
+            <span class="ring">${faces || '<span class="no">+</span>'}</span>
+            <b>${esc(roleLabel(r.id))}</b>
+          </button>`;
+        }).join('')}</div>
+        ${renderEffortBlock(selected)}
+        <div class="ask">
+          <b>${esc(roleLabel(curRole.id))}: ${esc(curRole.many ? t('pickMany') : t('pickOne'))}</b>
+          ${hasExtra ? `<button type="button" id="adv">${esc(adv ? t('lessRoles') : t('moreRoles'))}</button>` : ''}
+        </div>
+        <div class="ppl">${ppl.map((p) => {
+          const off = !!p.off;
+          const out = !off && isOut(p);
+          const isPicked = selected.some((sp) => matchesPerson(sp, p));
+          const cantPick = (off || out) && !isPicked;      // somebody who cannot work any more can still be taken out of the team
+          const pa = sourceById(p.app);
+          const sub = p.account ? t('accountOf', { a: p.account }) : (pa ? pa.name : p.app);
+          const tags = [];
+          if (off) {
+            tags.push(t('noLoginLow'));
+          } else {
+            if (p.api) tags.push(t('payPerUse'));
+            if (p.free) tags.push(t('freeLow'));
+            if (typeof p.quota === 'number') {
+              tags.push(out ? t('quotaOut') : t('quota', { q: p.quota }));
+            }
+          }
+          return `<button type="button" class="who${cantPick ? ' out' : ''}" data-spec="${esc(p.spec)}" aria-pressed="${isPicked}"${cantPick ? ' disabled aria-disabled="true"' : ''}>
+            ${personFace(p)}
+            <b>${esc(p.name)}</b>
+            <span class="meta">${esc(sub)}</span>
+            ${tags.map((x) => `<span class="tag">${esc(x)}</span>`).join(' ')}
+          </button>`;
+        }).join('')}<button type="button" class="who add-card" id="pick-add-model">
+          <span class="add-badge" aria-hidden="true">${KEY_SVG}</span>
+          <b>${esc(t('addModelCard'))}</b>
+        </button></div>
+        ${data?.project?.fresh ? `<p class="subnote" style="margin-top:12px">${esc(t('freshNote'))}</p>` : ''}
+      </div>
+      ${hasProj ? `<div class="where" role="group">
+        <button type="button" data-w="everywhere" aria-pressed="${whereChoice === 'everywhere'}">${esc(t('whereEvery'))}</button>
+        <button type="button" data-w="project" aria-pressed="${whereChoice === 'project'}">${esc(t('whereProj'))}</button>
+      </div>` : ''}
+      <div class="foot">
+        <button type="button" class="alt" id="rec">${esc(t('fillSuggested'))}</button>
+        <button type="button" class="big" id="ok">${esc(t('buildTeam'))}</button>
+      </div>
+    </div>`;
+
+    bindNav();
+    if (retryFn && $('#sretry')) {
+      $('#sretry').addEventListener('click', retryFn);
+    }
+    if ($('#adv')) {
+      $('#adv').addEventListener('click', () => {
+        adv = !adv;
+        showPick();
+      });
+    }
+    $$('[data-r]').forEach((b) => {
+      b.addEventListener('click', () => {
+        activeSeat = b.dataset.r;
+        showPick();
+        pop('.who');
+      });
+    });
+    $$('[data-spec]').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (b.disabled) return;
+        choose(b.dataset.spec, $('.face', b).getBoundingClientRect());
+      });
+    });
+    if ($('#pick-add-model')) {
+      $('#pick-add-model').addEventListener('click', () => {
+        settingsReturn = { view: 'pick', app: currentApp };
+        confirmLogout = null;
+        confirmRemoveSvc = null;
+        changeKeySvc = null;
+        showSettings(API_TAB, true);
+      });
+    }
+    bindEffortBlock();
+    $$('[data-w]').forEach((b) => {
+      b.addEventListener('click', () => {
+        whereChoice = b.dataset.w;
+        $$('[data-w]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.w === whereChoice)));
+      });
+    });
+    $('#rec').addEventListener('click', () => {
+      const a = appById(currentApp);
+      const sug = a?.suggestion || {};
+      for (const r of allRoles) {
+        const list = Array.isArray(sug[r.id]) ? sug[r.id] : [];
+        const valid = dedupeByPerson(list.filter((sp) => {
+          const p = personBySpec(sp);
+          return p && !isDisabledPerson(p);
+        }));
+        draft[r.id] = r.many ? valid : valid.slice(0, 1);
+      }
+      showPick(t('suggestedMsg'));
+      $$('.seat .face').forEach((f, i) => ani(f, [
+        { transform: 'translateY(140px) scale(.4)', opacity: 0 },
+        { transform: 'none', opacity: 1 }
+      ], { delay: i * 75, duration: 560 }));
+    });
+    $('#ok').addEventListener('click', () => {
+      const needed = allRoles.filter((r) => r.need);
+      const miss = needed.find((r) => !(draft[r.id] || []).length);
+      if (miss) {
+        if (!miss.basic) adv = true;
+        activeSeat = miss.id;
+        const msg = miss.id === 'worker' ? t('needWorker')
+          : miss.id === 'auditor' ? t('needAuditor')
+          : t('needRole', { role: roleLabel(miss.id) });
+        showPick(msg);
+        ani($('.lead>.face'), [
+          { transform: 'rotate(-9deg)' },
+          { transform: 'rotate(9deg)' },
+          { transform: 'rotate(-5deg)' },
+          { transform: 'none' }
+        ], { duration: 420, easing: 'ease-in-out' });
+        return;
+      }
+      if (data?.project) showConsent();
+      else saveTeam(false, 'pick');
+    });
+  }
+
+  const pop = (q) => $$(q).forEach((e, i) => ani(e, [
+    { transform: 'translateY(24px) scale(.82)', opacity: 0 },
+    { transform: 'none', opacity: 1 }
+  ], { delay: i * 40, duration: 400 }));
+
+  function renderEffortBlock(selected) {
+    const rows = [];
+    for (const sp of selected) {
+      const p = personBySpec(sp);
+      if (!p || !(p.efforts && p.efforts.length)) continue;
+      if (rows.some((x) => x.p === p)) continue;
+      rows.push({ p, sp });
+    }
+    if (!rows.length) return '';
+    return `<div class="eff-box" id="effbox">
+      <div class="eff-title">${esc(t('effortTitle'))}</div>
+      <div class="eff-list">${rows.map(({ p, sp }) => {
+        const curEff = effortOfSpec(sp);
+        const curIdx = p.efforts.findIndex((e) => e.id === curEff);
+        const n = p.efforts.length;
+        return `<div class="eff-row" data-eff-person="${esc(p.spec)}">
+          ${personFace(p)}
+          <div class="eff-who">
+            <b>${esc(p.name)}</b>
+            ${p.account ? `<span class="eff-acc">${esc(t('accountOf', { a: p.account }))}</span>` : ''}
+          </div>
+          <div class="eff-ctrl" role="group" aria-label="${esc(p.name)}">
+            <div class="eff-bars">${p.efforts.map((e, i) => {
+              const bh = 8 + Math.round((i / Math.max(1, n - 1)) * 13);
+              const filled = curIdx >= 0 && i <= curIdx;
+              const isCur = e.id === curEff;
+              return `<button type="button" class="eff-bar${filled ? ' on' : ''}${isCur ? ' cur' : ''}" data-eff-base="${esc(p.spec)}" data-eff-id="${esc(e.id)}" data-eff-spec="${esc(e.spec)}" aria-pressed="${isCur ? 'true' : 'false'}" aria-label="${esc(effortLabel(e.id))}" title="${esc(effortLabel(e.id))}"><span class="bar" style="--bh:${bh}px"></span></button>`;
+            }).join('')}</div>
+            <span class="eff-val">${esc(effortLabel(curEff))}</span>
+          </div>
+        </div>`;
+      }).join('')}</div>
+    </div>`;
+  }
+
+  function bindEffortBlock() {
+    $$('[data-eff-spec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const baseSpec = btn.dataset.effBase;
+        const clickedId = btn.dataset.effId;
+        const clickedSpec = btn.dataset.effSpec;
+        const p = personBySpec(baseSpec);
+        if (!p) return;
+        const list = draft[activeSeat] || [];
+        const idx = list.findIndex((sp) => matchesPerson(sp, p));
+        if (idx < 0) return;
+        const curEff = effortOfSpec(list[idx]);
+        const nextSpec = (curEff === clickedId && !(p.effort || '')) ? p.spec : clickedSpec;
+        const nextEff = effortOfSpec(nextSpec);
+        draft[activeSeat] = list.map((sp, i) => (i === idx ? nextSpec : sp));
+
+        const row = btn.closest('.eff-row');
+        if (!row) return;
+        const barBtns = $$('[data-eff-spec]', row);
+        const nextIdx = p.efforts.findIndex((e) => e.id === nextEff);
+        barBtns.forEach((b, i) => {
+          const filled = nextIdx >= 0 && i <= nextIdx;
+          const isCur = b.dataset.effId === nextEff;
+          b.classList.toggle('on', filled);
+          b.classList.toggle('cur', isCur);
+          b.setAttribute('aria-pressed', isCur ? 'true' : 'false');
+          if (filled && !calm) {
+            ani($('.bar', b), [
+              { transform: 'scaleY(.45)' },
+              { transform: 'scaleY(1.18)', offset: .6 },
+              { transform: 'none' }
+            ], { duration: 340, delay: i * 32 });
+          }
+        });
+        const valEl = $('.eff-val', row);
+        if (valEl) valEl.textContent = effortLabel(nextEff);
+      });
+    });
+  }
+
+  function choose(spec, from) {
+    const r = roleById(activeSeat);
+    if (!r) return;
+    const p = personBySpec(spec);
+    if (!p) return;
+    const list = draft[activeSeat] || [];
+    const was = list.some((x) => matchesPerson(x, p));
+    if (was) {
+      draft[activeSeat] = list.filter((x) => !matchesPerson(x, p));
+    } else if (r.many) {
+      draft[activeSeat] = [...list, spec];
+    } else {
+      draft[activeSeat] = [spec];
+    }
+    const seatId = activeSeat;
+    showPick();
+    if (was || calm) return;
+    const idx = draft[seatId].findIndex((x) => matchesPerson(x, p));
+    const seatBtn = $(`[data-r="${CSS.escape(seatId)}"]`);
+    const faces = seatBtn ? $$('.face', seatBtn) : [];
+    const to = faces[idx];
+    if (!to) return;
+    const rect = to.getBoundingClientRect();
+    const c = document.createElement('div');
+    c.className = 'fly';
+    c.innerHTML = personFace(p);
+    document.body.append(c);
+    to.style.visibility = 'hidden';
+    const S = c.firstChild;
+    S.style.width = `${from.width}px`;
+    S.style.height = `${from.width}px`;
+    const midY = Math.min(from.top, rect.top) - 44;
+    const anim = ani(c, [
+      { transform: `translate(${from.left}px,${from.top}px)` },
+      { transform: `translate(${(from.left + rect.left) / 2}px,${midY}px) scale(1.22) rotate(14deg)`, offset: .5 },
+      { transform: `translate(${rect.left}px,${rect.top}px) scale(${rect.width / from.width})` }
+    ], { duration: 500, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'both' });
+    (anim ? anim.finished : Promise.resolve()).then(() => {
+      c.remove();
+      to.style.visibility = '';
+      ani(to, [{ transform: 'scale(1.25,.75)' }, { transform: 'none' }], { duration: 360 });
+    });
+  }
+
+  /* Consent screen */
+  function showConsent(errMsg = '') {
+    halt();
+    currentView = 'consent';
+    const a = appById(currentApp);
+    const ownCompany = a?.company || '';
+    const byCompany = new Map();
+    for (const r of (data?.roles || [])) {
+      for (const sp of (draft[r.id] || [])) {
+        const p = personBySpec(sp);
+        if (!p) continue;
+        const pa = sourceById(p.app);
+        const co = pa?.company || p.app;
+        if (co === ownCompany) continue;
+        if (!byCompany.has(co)) byCompany.set(co, { company: co, appId: p.app, api: !!p.api, names: [] });
+        const entry = byCompany.get(co);
+        if (!entry.names.includes(p.name)) entry.names.push(p.name);
+      }
+    }
+    const others = [...byCompany.values()];
+    if (!others.length) {
+      saveTeam(false, 'pick');
+      return;
+    }
+
+    const projName = data?.project?.name || '';
+    const title = others.length > 1
+      ? t('consentTitleMany', { project: projName })
+      : t('consentTitleOne', { project: projName });
+    const secrets = data?.secrets || [];
+    const secText = secrets.length
+      ? t('secretsNote', { list: secrets.join(', ') })
+      : t('secretsDefault');
+
+    const pageSvg = '<svg class="page" viewBox="0 0 34 42" aria-hidden="true"><path d="M3 2h19l9 9v29H3z" fill="#fff" stroke="#1d1546" stroke-width="3" stroke-linejoin="round"/><path d="M9 18h16M9 25h16M9 32h10" stroke="#1d1546" stroke-width="2.5" stroke-linecap="round"/></svg>';
+
+    scr.innerHTML = `<div class="scr">
+      <div class="top">
+        ${navHtml()}
+        <h1>${esc(title)}</h1>
+        ${errMsg ? `<div class="errbox" role="alert"><span>${esc(errMsg)}</span><button type="button" class="retry" id="cretry">${esc(t('retry'))}</button></div>` : ''}
+      </div>
+      <div class="mid">
+        <div class="road">
+          ${face(currentApp, 'crown')}
+          ${pageSvg.repeat(3)}
+          <div class="to">${others.map((o) => face(o.api ? 'api' : o.appId)).join('')}</div>
+        </div>
+        ${others.map((o) => `<div class="co">
+          ${face(o.api ? 'api' : o.appId)}
+          <span>${esc(o.company)}<small>${esc(t('forPeople', { names: o.names.join(', ') }))}</small></span>
+        </div>`).join('')}
+        <p class="secnote">${esc(secText)}</p>
+      </div>
+      <div class="foot">
+        <button type="button" class="alt" id="no">${esc(t('consentNo'))}</button>
+        <button type="button" class="big" id="yes">${esc(t('consentYes'))}</button>
+      </div>
+    </div>`;
+
+    bindNav();
+    pop('.co');
+    $('#no').addEventListener('click', () => showPick());
+    $('#yes').addEventListener('click', () => saveTeam(true, 'consent'));
+    if (errMsg && $('#cretry')) {
+      $('#cretry').addEventListener('click', () => saveTeam(true, 'consent'));
+    }
+  }
+
+  async function saveTeam(share, origin) {
+    const btn = origin === 'consent' ? $('#yes') : $('#ok');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = t('saving');
+    }
+    const rolesPayload = {};
+    for (const r of (data?.roles || [])) {
+      rolesPayload[r.id] = Array.isArray(draft[r.id]) ? [...draft[r.id]] : [];
+    }
+    const payload = {
+      app: currentApp,
+      roles: rolesPayload,
+      where: data?.project ? whereChoice : 'everywhere',
+      share: !!share
+    };
+    try {
+      await api('/api/team', payload);
+      data = await api('/api/state');
+      initDraftFor(currentApp);
+      showTeam(true);
+    } catch (e) {
+      if (origin === 'consent') showConsent(e.message);
+      else showPick(e.message, () => saveTeam(share, origin));
+    }
+  }
+
+  /* Team stage screen */
+  function layoutMembers(n) {
+    if (n <= 0) return [];
+    if (n === 1) return [[50, 56, 0]];
+    if (n === 2) return [[27, 56, 0], [73, 56, 0]];
+    if (n === 3) return [[18, 54, 0], [50, 58, 0], [82, 54, 0]];
+    if (n === 4) return [[13, 54, 0], [37.7, 57, 0], [62.3, 57, 0], [87, 54, 0]];
+    if (n === 5) return [[18, 37, 0], [50, 37, 0], [82, 37, 0], [34, 70, 1], [66, 70, 1]];
+    if (n === 6) return [[13, 37, 0], [37.7, 37, 0], [62.3, 37, 0], [87, 37, 0], [25.3, 70, 1], [74.7, 70, 1]];
+    if (n === 7) return [[13, 37, 0], [37.7, 37, 0], [62.3, 37, 0], [87, 37, 0], [25.3, 70, 1], [50, 70, 1], [74.7, 70, 1]];
+    const four = (y, row) => [[13, y, row], [37.7, y, row], [62.3, y, row], [87, y, row]];
+    if (n === 8) return [...four(37, 0), ...four(70, 1)];
+    return [...four(27, 0), ...four(52, 1), ...({ 9: [50], 10: [25.3, 74.7], 11: [25.3, 50, 74.7] }[n] || [13, 37.7, 62.3, 87]).map((x) => [x, 77, 2])];
+  }
+
+  function showTeam(fresh = false) {
+    halt();
+    currentView = 'team';
+    const v = vis(currentApp);
+    floodEl.style.background = v.t;
+    const a = appById(currentApp);
+    const teamRoles = a?.team?.roles || {};
+    const all = [];      // everybody of the team; who also does one of the other jobs stands there once, with both
+    for (const r of (data?.roles || [])) {
+      for (const sp of (teamRoles[r.id] || [])) {
+        const person = personBySpec(sp);
+        if (all.some((m) => m.roles.includes(r.id) && m.person && m.person === person)) continue;
+        const same = !r.basic && all.find((m) => m.spec === sp);
+        if (same) same.roles.push(r.id);
+        else all.push({ roles: [r.id], spec: sp, person, effort: effortOfSpec(sp) });
+      }
+    }
+    const members = all.slice(0, 12);
+    const rolesText = (m) => m.roles.map((x, i) => (i ? roleLabel(x).toLocaleLowerCase(document.documentElement.lang) : roleLabel(x))).join(', ');
+    const pos = layoutMembers(members.length);
+    const dense = members.length > 4;
+
+    scr.innerHTML = `<div class="scr">
+      <div class="top">
+        ${navHtml()}
+        <h1>${esc(t('teamTitle', { app: a?.name || currentApp }))}</h1>
+        <p id="task" class="taskline" hidden></p>
+        <p id="st" aria-live="polite" style="margin:4px 0 0">${esc(t('idle'))}</p>
+        ${!data?.project ? `<p class="subnote">${esc(t('noProjNote'))}</p>` : ''}
+        ${all.length > members.length ? `<p class="subnote">${esc(t('moreMembers', { n: all.length - members.length }))}</p>` : ''}
+      </div>
+      <div class="stage${dense ? ' dense' : ''}" id="stage">
+        <svg class="l" id="lines" aria-hidden="true">${
+          pos.map((_, i) => `<path data-l="${i}" d=""/>`).join('')
+        }</svg>
+        <div class="mem" id="ld" style="left:50%;top:${dense ? 4 : 6}%">
+          <span class="halo"></span>
+          <div class="bob">${face(currentApp, 'crown')}</div>
+          <b>${esc(a?.name || currentApp)}</b>
+          <span class="role">${esc(t('leader'))}</span>
+        </div>
+        ${members.map((m, i) => `<div class="mem" data-m="${i}" style="left:${pos[i][0].toFixed(1)}%;top:${pos[i][1].toFixed(1)}%">
+          <span class="halo"></span>
+          <div class="bob" style="--b:-${(i * .55).toFixed(1)}s">${personFace(m.person)}</div>
+          <b>${esc(m.person ? m.person.name : m.spec)}</b>
+          <span class="role">${esc(rolesText(m))}</span>
+          ${m.effort ? `<span class="eff-lbl">${esc(effortLabel(m.effort))}</span>` : ''}
+        </div>`).join('')}
+      </div>
+      <div class="foot">
+        <button type="button" class="big" id="ed">${esc(t('edit'))}</button>
+      </div>
+    </div>`;
+
+    const stageEl = $('#stage');
+    const linesSvg = $('#lines');
+    const drawLines = () => {
+      if (!stageEl || !linesSvg) return;
+      const W = stageEl.clientWidth;
+      const H = stageEl.clientHeight;
+      if (!W || !H) return;
+      linesSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      const ld = $('#ld');
+      if (!ld) return;
+      const x1 = ld.offsetLeft;
+      const y1 = ld.offsetTop + ld.offsetHeight + 4;
+      const memEls = $$('[data-m]', stageEl);
+      let row1Top = Infinity;
+      const bottom = [0, 0, 0];
+      memEls.forEach((m, i) => {
+        if (pos[i][2] === 0) {
+          row1Top = Math.min(row1Top, m.offsetTop);
+        }
+        bottom[pos[i][2]] = Math.max(bottom[pos[i][2]], m.offsetTop + m.offsetHeight);
+      });
+      const gaps = { 13: 25.3, 37.7: 50, 62.3: 50, 87: 74.7 };      // the way down between the columns
+      memEls.forEach((m, i) => {
+        const path = $(`[data-l="${i}"]`, linesSvg);
+        if (!path) return;
+        const x2 = m.offsetLeft;
+        const y2 = m.offsetTop - 4;
+        if (pos[i][2] === 0) {
+          path.setAttribute('d', `M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`);
+        } else {
+          const midAbove = (y1 + row1Top - 4) / 2;
+          if (members.length >= 8) {
+            const gapX = ((gaps[pos[i][0]] ?? pos[i][0]) / 100) * W;
+            const midBelow = (bottom[pos[i][2] - 1] + 4 + y2) / 2;
+            path.setAttribute('d', `M${x1.toFixed(1)} ${y1.toFixed(1)}L${gapX.toFixed(1)} ${midAbove.toFixed(1)}L${gapX.toFixed(1)} ${midBelow.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`);
+          } else {
+            path.setAttribute('d', `M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${midAbove.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`);
+          }
+        }
+      });
+    };
+
+    drawLines();
+    if (typeof ResizeObserver !== 'undefined') {
+      stageRo = new ResizeObserver(drawLines);
+      stageRo.observe(stageEl);
+    }
+
+    bindNav();
+    $('#ed').addEventListener('click', () => {
+      initDraftFor(currentApp);
+      showPick();
+    });
+    $$('.mem').forEach((m, i) => ani(m, [
+      { transform: 'translate(-50%,-40%) scale(0)' },
+      { transform: 'translate(-50%,0)' }
+    ], { delay: (fresh ? 100 : 0) + i * 95, duration: 580 }));
+    if (fresh) party();
+
+    const applyRun = (run) => {
+      const stEl = $('#st');
+      const taskEl = $('#task');
+      if (!stEl) return;
+      if (!run) {
+        if (taskEl) { taskEl.hidden = true; taskEl.textContent = ''; }
+        stEl.textContent = t('idle');
+        $$('[data-m]').forEach((m, i) => {
+          m.classList.remove('on', 'off');
+          const l = $(`[data-l="${i}"]`);
+          if (l) l.classList.remove('on');
+        });
+        $('#ld')?.classList.remove('on');
+        return;
+      }
+      const nowMap = {
+        work: t('nowWork'),
+        try: t('nowTry'),
+        check: t('nowCheck'),
+        done: t('nowDone')
+      };
+      const statusText = nowMap[run.now] || run.now || '';
+      const prefix = [run.project, run.task].filter(Boolean).join(' · ');
+      if (taskEl) {
+        if (prefix) { taskEl.hidden = false; taskEl.textContent = prefix; }
+        else { taskEl.hidden = true; taskEl.textContent = ''; }
+      }
+      stEl.textContent = statusText;
+
+      const runSpecs = run.specs || [];
+      const trying = run.now === 'try';
+      const anyActive = runSpecs.length > 0 || trying;
+      $$('[data-m]').forEach((m, i) => {
+        const on = runSpecs.some((rs) => samePerson(rs, members[i].spec)) && (run.now === 'check' ? members[i].roles.includes('auditor') : members[i].roles.some((x) => x !== 'auditor'));
+        m.classList.toggle('on', on);
+        m.classList.toggle('off', anyActive && !on);
+        const l = $(`[data-l="${i}"]`);
+        if (l) l.classList.toggle('on', on);
+      });
+      $('#ld')?.classList.toggle('on', trying);
+
+      const taskKey = `${run.app || currentApp}|${run.project || ''}|${run.task || ''}`;
+      if (run.now === 'done' && !celebratedTasks.has(taskKey)) {
+        celebratedTasks.add(taskKey);
+        party();
+      }
+    };
+
+    const gen = viewGen;
+    const pollRuns = async () => {
+      if (gen !== viewGen) return;
+      try {
+        const res = await api('/api/runs');
+        if (gen !== viewGen) return;
+        const list = Array.isArray(res?.runs) ? res.runs : [];
+        const run = list.find((r) => r.app === currentApp) || null;
+        applyRun(run);
+      } catch (e) {
+        if (gen !== viewGen) return;
+        const stEl = $('#st');
+        if (stEl) {
+          stEl.innerHTML = `${esc(e.message)} <button type="button" class="retry" id="rretry">${esc(t('retry'))}</button>`;
+          $('#rretry')?.addEventListener('click', () => { showTeam(false); });
+        }
+      }
+      if (gen === viewGen) later(pollRuns, 3000);
+    };
+    pollRuns();
+  }
+
+  function party() {
+    if (calm) return;
+    const cols = ['#ff9248', '#62a8ff', '#3fd39b', '#ffd84d'];
+    for (let i = 0; i < 34; i++) {
+      const e = document.createElement('i');
+      e.className = 'conf';
+      e.style.background = cols[i % 4];
+      scr.append(e);
+      const a = Math.random() * 6.28;
+      const d = 110 + Math.random() * 190;
+      e.animate([
+        { transform: 'translate(0,0) scale(.3)' },
+        { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d - 80}px) rotate(${Math.random() * 500}deg)`, offset: .45 },
+        { transform: `translate(${Math.cos(a) * d * 1.15}px,${Math.sin(a) * d + 230}px) rotate(${Math.random() * 900}deg)`, opacity: 0 }
+      ], { duration: 1500 + Math.random() * 700, easing: 'cubic-bezier(.15,.7,.4,1)' }).finished.then(() => e.remove());
+    }
+  }
+
+  /* Settings screen */
+  const svcCountText = (n) => (n === 0 ? t('modelsOnZero') : n === 1 ? t('modelsOnOne') : t('modelsOnCount', { n }));
+
+  function apiSettingsHtml(opts = {}) {
+    const services = data?.services || [];
+    const presets = data?.presets || [];
+    const cardsHtml = services.map((s) => {
+      const isOpen = openServices.has(s.id);
+      const cat = s.catalog || [];
+      const onCount = cat.filter((m) => m.on).length;
+      const cardErr = opts.svcErr && opts.svcErr.id === s.id ? opts.svcErr.msg : '';
+      let bodyHtml = '';
+      if (isOpen) {
+        const sorted = [...cat.filter((m) => m.on), ...cat.filter((m) => !m.on)];
+        const filterVal = svcSearch.get(s.id) || '';
+        const qNorm = filterVal.trim().toLowerCase();
+        let shown = 0;
+        const rowsHtml = sorted.map((m) => {
+          const mq = `${m.name || ''} ${m.id || ''}`.toLowerCase();
+          const ok = !qNorm || mq.includes(qNorm);
+          if (ok) shown++;
+          return `<button type="button" class="mod-row" role="switch" aria-checked="${m.on ? 'true' : 'false'}" data-svc-mod="${esc(m.id)}" data-q="${esc(mq)}"${ok ? '' : ' hidden'}>
+            <span class="mod-name">${esc(m.name)}</span>
+            <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+          </button>`;
+        }).join('');
+        const askingRemove = confirmRemoveSvc === s.id;
+        const changingKey = changeKeySvc === s.id;
+        bodyHtml = `<div class="svc-body">
+          ${justAddedServiceId === s.id ? `<p class="svc-ask" aria-live="polite">${esc(t('whichModels'))}</p>` : ''}
+          <div class="set-msg" data-svc-err="${esc(s.id)}" role="alert"${cardErr ? '' : ' hidden'}>${esc(cardErr)}</div>
+          <div class="svc-acts">
+            <button type="button" class="acc-btn" data-svc-refresh="${esc(s.id)}">${esc(t('refreshList'))}</button>
+            <button type="button" class="acc-btn" data-svc-key="${esc(s.id)}">${esc(t('changeKey'))}</button>
+            <button type="button" class="acc-btn dan" data-svc-ask-remove="${esc(s.id)}">${esc(t('removeBtn'))}</button>
+          </div>
+          ${askingRemove ? `<div class="acc-confirm">
+            <span>${esc(t('confirmRemoveSvc'))}</span>
+            <div class="acc-confirm-acts">
+              <button type="button" class="acc-btn dan" data-svc-confirm-remove="${esc(s.id)}">${esc(t('confirmRemoveYes'))}</button>
+              <button type="button" class="acc-btn" data-svc-cancel-remove>${esc(t('cancel'))}</button>
+            </div>
+          </div>` : ''}
+          ${changingKey ? `<form class="svc-key-form" data-svc-key-form="${esc(s.id)}" novalidate>
+            <div class="f-grp">
+              <label for="chg-key">${esc(t('svcKeyLabel'))}</label>
+              <div class="key-wrap">
+                <input id="chg-key" type="password" class="f-in" autocomplete="off" spellcheck="false">
+                <button type="button" class="key-eye" data-eye-for="chg-key" aria-pressed="false">${esc(t('showKey'))}</button>
+              </div>
+            </div>
+            <div class="set-msg" data-chg-err role="alert" hidden></div>
+            <div class="acc-confirm-acts">
+              <button type="submit" class="acc-btn pri" data-chg-save>${esc(t('saveKey'))}</button>
+              <button type="button" class="acc-btn" data-svc-cancel-key>${esc(t('cancel'))}</button>
+            </div>
+          </form>` : ''}
+          ${cat.length > 10 ? `<input type="search" class="svc-search" data-svc-search="${esc(s.id)}" value="${esc(filterVal)}" placeholder="${esc(t('searchModels'))}" aria-label="${esc(t('searchModels'))}" autocomplete="off" spellcheck="false">` : ''}
+          <div class="mod-list svc-mods" data-svc-mods="${esc(s.id)}">${rowsHtml}</div>
+          <div class="svc-empty" data-svc-empty="${esc(s.id)}"${shown > 0 || !cat.length ? ' hidden' : ''}>${esc(t('noModelMatch'))}</div>
+        </div>`;
+      }
+      return `<div class="svc-card${isOpen ? ' open' : ''}" data-svc-card="${esc(s.id)}">
+        <button type="button" class="svc-head" data-svc-toggle="${esc(s.id)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+          ${face('api')}
+          <span class="svc-info">
+            <b class="svc-name">${esc(s.name)}</b>
+            <span class="svc-count" data-svc-count="${esc(s.id)}">${esc(svcCountText(onCount))}</span>
+          </span>
+          <svg class="svc-chev" viewBox="0 0 24 24" fill="none" stroke="#1d1546" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        ${bodyHtml}
+      </div>`;
+    }).join('');
+
+    const formHtml = addServiceOpen ? `<div class="svc-form-card" id="svc-form-card">
+      <h2>${esc(t('addService'))}</h2>
+      <div class="preset-grid" role="group" aria-label="${esc(t('addService'))}">${presets.map((p) =>
+        `<button type="button" class="preset-btn" data-preset="${esc(p.id)}" aria-pressed="false">${esc(p.name)}</button>`
+      ).join('')}<button type="button" class="preset-btn" data-preset="__other__" aria-pressed="false">${esc(t('otherService'))}</button></div>
+      <form id="svc-add-form" novalidate>
+        <div id="svc-custom" hidden>
+          <div class="f-grp" style="margin-bottom:8px">
+            <label for="svc-name">${esc(t('svcNameLabel'))}</label>
+            <input id="svc-name" type="text" class="f-in" placeholder="${esc(t('svcNamePh'))}" autocomplete="off">
+          </div>
+          <div class="f-grp" style="margin-bottom:8px">
+            <label for="svc-url">${esc(t('svcUrlLabel'))}</label>
+            <input id="svc-url" type="url" class="f-in" placeholder="${esc(t('svcUrlPh'))}" autocomplete="off" spellcheck="false">
+            <div class="f-hint">${esc(t('svcUrlHint'))}</div>
+          </div>
+        </div>
+        <div class="f-grp" style="margin-bottom:8px">
+          <label for="svc-key">${esc(t('svcKeyLabel'))} <span id="svc-key-opt" class="f-opt" hidden>(${esc(t('svcKeyOpt'))})</span></label>
+          <div class="key-wrap">
+            <input id="svc-key" type="password" class="f-in" autocomplete="off" spellcheck="false">
+            <button type="button" class="key-eye" id="svc-key-toggle" aria-pressed="false">${esc(t('showKey'))}</button>
+          </div>
+          <a id="svc-key-link" class="key-link" target="_blank" rel="noopener noreferrer" hidden>${esc(t('whereKey'))}</a>
+        </div>
+        <p class="f-priv" style="margin-bottom:8px">${esc(t('keyPrivacy'))}</p>
+        <div class="set-msg" id="svc-form-err" role="alert" hidden></div>
+        <div class="svc-form-acts">
+          <button type="button" class="alt" id="svc-cancel">${esc(t('cancel'))}</button>
+          <button type="submit" class="big" id="svc-connect">${esc(t('connectBtn'))}</button>
+        </div>
+      </form>
+    </div>` : `<button type="button" class="acc-add" id="add-svc">+ ${esc(t('addService'))}</button>`;
+
+    return `<p class="set-note">${esc(t('apiIntro'))}</p>
+      ${services.length ? `<div class="svc-list">${cardsHtml}</div>` : ''}
+      ${formHtml}`;
+  }
+
+  function bindApiSettings(midEl) {
+    $$('[data-svc-toggle]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.dataset.svcToggle;
+        if (openServices.has(id)) {
+          openServices.delete(id);
+          if (confirmRemoveSvc === id) confirmRemoveSvc = null;
+          if (changeKeySvc === id) changeKeySvc = null;
+          if (justAddedServiceId === id) justAddedServiceId = null;
+        } else {
+          openServices.add(id);
+        }
+        showSettings(API_TAB, false, { scrollTop: midEl?.scrollTop ?? 0 });
+      });
+    });
+
+    $$('[data-svc-search]').forEach((inp) => {
+      const svcId = inp.dataset.svcSearch;
+      const modsEl = $(`[data-svc-mods="${CSS.escape(svcId)}"]`);
+      const emptyEl = $(`[data-svc-empty="${CSS.escape(svcId)}"]`);
+      inp.addEventListener('input', () => {
+        const q = inp.value.trim().toLowerCase();
+        svcSearch.set(svcId, inp.value);
+        if (!modsEl) return;
+        const rows = modsEl.children;
+        let shown = 0;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          const ok = !q || (row.dataset.q || '').includes(q);
+          row.hidden = !ok;
+          if (ok) shown++;
+        }
+        if (emptyEl) emptyEl.hidden = shown > 0;
+      });
+    });
+
+    $$('[data-svc-mods]').forEach((modsEl) => {
+      const svcId = modsEl.dataset.svcMods;
+      modsEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-svc-mod]');
+        if (!btn) return;
+        toggleServiceModel(svcId, btn.dataset.svcMod, btn);
+      });
+    });
+
+    $$('[data-svc-refresh]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const svcId = b.dataset.svcRefresh;
+        b.disabled = true;
+        b.textContent = t('refreshing');
+        const st = midEl?.scrollTop ?? 0;
+        try {
+          await api('/api/service/refresh', { id: svcId });
+          data = await api('/api/state');
+          if (currentView === 'settings' && settingsApp === API_TAB) {
+            showSettings(API_TAB, false, { scrollTop: st });
+          }
+        } catch (e) {
+          if (currentView === 'settings' && settingsApp === API_TAB) {
+            showSettings(API_TAB, false, { svcErr: { id: svcId, msg: serviceErr(e) }, scrollTop: st });
+          }
+        }
+      });
+    });
+
+    $$('[data-svc-ask-remove]').forEach((b) => {
+      b.addEventListener('click', () => {
+        confirmRemoveSvc = b.dataset.svcAskRemove;
+        changeKeySvc = null;
+        showSettings(API_TAB, false, { scrollTop: midEl?.scrollTop ?? 0 });
+      });
+    });
+
+    $$('[data-svc-cancel-remove]').forEach((b) => {
+      b.addEventListener('click', () => {
+        confirmRemoveSvc = null;
+        showSettings(API_TAB, false, { scrollTop: midEl?.scrollTop ?? 0 });
+      });
+    });
+
+    $$('[data-svc-confirm-remove]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const svcId = b.dataset.svcConfirmRemove;
+        b.disabled = true;
+        b.textContent = t('removing');
+        const st = midEl?.scrollTop ?? 0;
+        try {
+          await api('/api/service/remove', { id: svcId });
+          confirmRemoveSvc = null;
+          openServices.delete(svcId);
+          svcSearch.delete(svcId);
+          if (justAddedServiceId === svcId) justAddedServiceId = null;
+          data = await api('/api/state');
+          if (currentView === 'settings' && settingsApp === API_TAB) {
+            showSettings(API_TAB, false, { scrollTop: st });
+          }
+        } catch (e) {
+          confirmRemoveSvc = null;
+          if (currentView === 'settings' && settingsApp === API_TAB) {
+            showSettings(API_TAB, false, { svcErr: { id: svcId, msg: serviceErr(e) }, scrollTop: st });
+          }
+        }
+      });
+    });
+
+    $$('[data-svc-key]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const svcId = b.dataset.svcKey;
+        changeKeySvc = changeKeySvc === svcId ? null : svcId;
+        confirmRemoveSvc = null;
+        showSettings(API_TAB, false, { scrollTop: midEl?.scrollTop ?? 0 });
+      });
+    });
+
+    $$('[data-svc-cancel-key]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const inp = $('#chg-key');
+        if (inp) inp.value = '';
+        changeKeySvc = null;
+        showSettings(API_TAB, false, { scrollTop: midEl?.scrollTop ?? 0 });
+      });
+    });
+
+    $$('[data-eye-for]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const inp = $(`#${CSS.escape(b.dataset.eyeFor)}`);
+        if (!inp) return;
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        b.setAttribute('aria-pressed', show ? 'true' : 'false');
+        b.textContent = show ? t('hideKey') : t('showKey');
+      });
+    });
+
+    const keyForm = $('[data-svc-key-form]');
+    if (keyForm) {
+      let busy = false;
+      keyForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        const svcId = keyForm.dataset.svcKeyForm;
+        const inp = $('#chg-key', keyForm);
+        const errEl = $('[data-chg-err]', keyForm);
+        const saveBtn = $('[data-chg-save]', keyForm);
+        const controls = $$('input, button', keyForm);
+        const keyVal = inp ? inp.value.trim() : '';
+        busy = true;
+        if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+        controls.forEach((el) => { el.disabled = true; });
+        if (saveBtn) saveBtn.textContent = t('checkingBtn');
+        const st = midEl?.scrollTop ?? 0;
+        try {
+          await api('/api/service', { id: svcId, key: keyVal });
+          if (inp) { inp.value = ''; inp.type = 'password'; }
+          changeKeySvc = null;
+          data = await api('/api/state');
+          if (currentView === 'settings' && settingsApp === API_TAB) {
+            showSettings(API_TAB, false, { scrollTop: st });
+          }
+        } catch (err) {
+          busy = false;
+          controls.forEach((el) => { el.disabled = false; });
+          if (saveBtn) saveBtn.textContent = t('saveKey');
+          if (errEl) { errEl.textContent = serviceErr(err); errEl.hidden = false; }
+        }
+      });
+    }
+
+    if ($('#add-svc')) {
+      $('#add-svc').addEventListener('click', () => {
+        addServiceOpen = true;
+        confirmRemoveSvc = null;
+        changeKeySvc = null;
+        showSettings(API_TAB, false, { scrollTop: midEl?.scrollTop ?? 0 });
+      });
+    }
+
+    const addCard = $('#svc-form-card');
+    if (addCard) {
+      let selectedPreset = '';
+      let submitting = false;
+      const customBox = $('#svc-custom', addCard);
+      const nameIn = $('#svc-name', addCard);
+      const urlIn = $('#svc-url', addCard);
+      const keyIn = $('#svc-key', addCard);
+      const keyOpt = $('#svc-key-opt', addCard);
+      const keyToggle = $('#svc-key-toggle', addCard);
+      const keyLink = $('#svc-key-link', addCard);
+      const errEl = $('#svc-form-err', addCard);
+      const connectBtn = $('#svc-connect', addCard);
+      const cancelBtn = $('#svc-cancel', addCard);
+      const formEl = $('#svc-add-form', addCard);
+
+      const syncKeyOpt = () => {
+        const isHttp = selectedPreset === '__other__' && /^http:\/\//i.test((urlIn?.value || '').trim());
+        if (keyOpt) keyOpt.hidden = !isHttp;
+      };
+
+      $$('[data-preset]', addCard).forEach((b) => {
+        b.addEventListener('click', () => {
+          if (submitting) return;
+          selectedPreset = b.dataset.preset;
+          $$('[data-preset]', addCard).forEach((x) => x.setAttribute('aria-pressed', x.dataset.preset === selectedPreset ? 'true' : 'false'));
+          if (customBox) customBox.hidden = selectedPreset !== '__other__';
+          const p = (data?.presets || []).find((x) => x.id === selectedPreset);
+          if (keyLink) {
+            if (p && /^https?:\/\//i.test(p.keys || '')) {
+              keyLink.href = p.keys;
+              keyLink.hidden = false;
+            } else {
+              keyLink.hidden = true;
+              keyLink.removeAttribute('href');
+            }
+          }
+          if (errEl && !errEl.hidden && errEl.textContent === t('chooseService')) {
+            errEl.hidden = true;
+            errEl.textContent = '';
+          }
+          syncKeyOpt();
+        });
+      });
+
+      urlIn?.addEventListener('input', syncKeyOpt);
+
+      keyToggle?.addEventListener('click', () => {
+        if (!keyIn) return;
+        const show = keyIn.type === 'password';
+        keyIn.type = show ? 'text' : 'password';
+        keyToggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+        keyToggle.textContent = show ? t('hideKey') : t('showKey');
+      });
+
+      cancelBtn?.addEventListener('click', () => {
+        if (submitting) return;
+        if (keyIn) { keyIn.value = ''; keyIn.type = 'password'; }
+        addServiceOpen = false;
+        showSettings(API_TAB, false, { scrollTop: midEl?.scrollTop ?? 0 });
+      });
+
+      formEl?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (submitting) return;
+        if (!selectedPreset) {
+          if (errEl) { errEl.textContent = t('chooseService'); errEl.hidden = false; }
+          return;
+        }
+        const keyVal = (keyIn?.value || '').trim();
+        const payload = selectedPreset === '__other__'
+          ? { name: (nameIn?.value || '').trim(), url: (urlIn?.value || '').trim(), key: keyVal }
+          : { preset: selectedPreset, key: keyVal };
+        submitting = true;
+        if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+        const controls = $$('input, button', addCard);
+        controls.forEach((el) => { el.disabled = true; });
+        if (connectBtn) connectBtn.textContent = t('checkingBtn');
+        try {
+          const res = await api('/api/service', payload);
+          if (keyIn) { keyIn.value = ''; keyIn.type = 'password'; }
+          const next = await api('/api/state');
+          data = next;
+          addServiceOpen = false;
+          const newId = res?.id || '';
+          if (newId) {
+            openServices.add(newId);
+            justAddedServiceId = newId;
+          }
+          if (currentView === 'settings' && settingsApp === API_TAB) {
+            showSettings(API_TAB, false, { popService: newId, scrollTop: 0 });
+          }
+        } catch (err) {
+          submitting = false;
+          controls.forEach((el) => { el.disabled = false; });
+          if (connectBtn) connectBtn.textContent = t('connectBtn');
+          if (errEl) { errEl.textContent = serviceErr(err); errEl.hidden = false; }
+        }
+      });
+    }
+  }
+
+  async function toggleServiceModel(svcId, modId, btn) {
+    const s = serviceById(svcId);
+    const cat = s?.catalog || [];
+    const m = cat.find((x) => x.id === modId);
+    if (!m) return;
+    const errEl = $(`[data-svc-err="${CSS.escape(svcId)}"]`);
+    if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+    const prevOn = !!m.on;
+    m.on = !prevOn;
+    btn.setAttribute('aria-checked', m.on ? 'true' : 'false');
+    const countEl = $(`[data-svc-count="${CSS.escape(svcId)}"]`);
+    const nextOn = cat.filter((x) => x.on).map((x) => x.id);
+    if (countEl) countEl.textContent = svcCountText(nextOn.length);
+    const req = ++modelReqGen;
+    modelSaving++;
+    try {
+      await api('/api/models', { app: svcId, on: nextOn });
+      const next = await api('/api/state');
+      if (req !== modelReqGen) return;
+      data = next;
+      if (currentView === 'pick') showPick();      // the person went back before the answer came
+    } catch (e) {
+      m.on = prevOn;
+      btn.setAttribute('aria-checked', prevOn ? 'true' : 'false');
+      if (countEl) countEl.textContent = svcCountText(cat.filter((x) => x.on).length);
+      if (errEl) { errEl.textContent = serviceErr(e); errEl.hidden = false; }
+    } finally { modelSaving--; }
+  }
+
+  function showSettings(appId = settingsApp, slideIn = false, opts = {}) {
+    const isApi = appId === API_TAB;
+    const foundApps = (data?.apps || []).filter((a) => a.found);
+    if (!isApi && !foundApps.length) {
+      showHome(false);
+      return;
+    }
+    if (!isApi && !foundApps.some((a) => a.id === appId)) appId = foundApps[0].id;
+    const had = currentView === 'settings' && settingsApp === appId ? document.activeElement : null;
+    const key = had && Object.keys(had.dataset)[0], back = had?.id ? `#${had.id}` : key ? `[data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(had.dataset[key])}"]` : '';
+    halt();
+    currentView = 'settings';
+    settingsApp = appId;
+    theme(appId);
+    const v = vis(appId);
+    floodEl.style.background = v.t;
+    const a = isApi ? null : appById(appId);
+    const accs = a?.accounts || [];
+    const catalog = a?.catalog || [];
+    const pendingNew = !isApi && [...accountPolls.keys()].some((k) => {
+      if (!k.startsWith(`${appId}|`)) return false;
+      const aid = k.slice(appId.length + 1);
+      return !accs.some((x) => x.id === aid);
+    });
+    const backLabel = settingsReturn?.view === 'pick' ? t('back') : t('appsBack');
+
+    const bodyHtml = isApi ? apiSettingsHtml(opts) : `
+        <section class="set-sec" aria-labelledby="h-acc">
+          <h2 id="h-acc">${esc(t('accountsTitle'))}</h2>
+          ${opts.accErr ? `<div class="set-msg" role="alert">${esc(opts.accErr)}</div>` : ''}
+          <div class="acc-list">${accs.map((acc) => {
+            const key = `${appId}|${acc.id}`;
+            const waiting = accountPolls.has(key);
+            const asking = !!(confirmLogout && confirmLogout.app === appId && confirmLogout.account === acc.id);
+            const mute = acc.login === 'unknown' && !waiting;      // no answer is not the same as not signed in: nothing to remove here
+            const whoText = mute ? t('noAnswer') : acc.who || t('noLogin');
+            const idText = acc.id ? t('accountOf', { a: acc.id }) : t('mainAccount');
+            return `<div class="acc-row" data-acc-row="${esc(acc.id)}">
+              <div class="acc-main">
+                <div class="acc-info">
+                  <div class="acc-name">${esc(whoText)}</div>
+                  <div class="acc-sub">
+                    <span>${esc(idText)}</span>
+                    ${acc.free ? `<span class="acc-badge">${esc(t('freeCap'))}</span>` : ''}
+                  </div>
+                </div>
+                <div class="acc-acts">${
+                  mute ? `<button type="button" class="acc-btn" data-acc-again>${esc(t('askAgain'))}</button>` : acc.login !== 'ok'
+                    ? `<button type="button" class="acc-btn pri" data-acc-login="${esc(acc.id)}"${waiting ? ' disabled' : ''}>${esc(t('loginBtn'))}</button>${
+                        acc.id !== '' ? `<button type="button" class="acc-btn dan" data-acc-remove="${esc(acc.id)}">${esc(t('removeBtn'))}</button>` : ''
+                      }`
+                    : (asking || !a.canAdd ? '' : `<button type="button" class="acc-btn" data-acc-logout="${esc(acc.id)}">${esc(t('logoutBtn'))}</button>`)
+                }</div>
+              </div>
+              ${waiting ? `<div class="acc-wait" aria-live="polite">${esc(t('signInOpened'))}</div>` : ''}
+              ${acc.sameAs !== null && acc.sameAs !== undefined ? `<div class="acc-warn" role="status">${esc(t('sameAsNote'))}</div>` : ''}
+              ${asking ? `<div class="acc-confirm">
+                <span>${esc(acc.id === '' ? t('confirmLogoutMain', { app: a.name }) : t('confirmLogoutNamed'))}</span>
+                <div class="acc-confirm-acts">
+                  <button type="button" class="acc-btn dan" data-acc-confirm="${esc(acc.id)}">${esc(t('confirmYes'))}</button>
+                  <button type="button" class="acc-btn" data-acc-cancel>${esc(t('cancel'))}</button>
+                </div>
+              </div>` : ''}
+            </div>`;
+          }).join('')}</div>
+          ${pendingNew ? `<div class="acc-wait" aria-live="polite" style="margin-top:7px">${esc(t('signInOpened'))}</div>` : ''}
+          ${a?.canAdd ? `<button type="button" class="acc-add" id="add-acc"${[...accountPolls.keys()].some((k) => k.startsWith(`${appId}|`)) ? ' disabled' : ''}>+ ${esc(t('addAccount'))}</button>` : ''}
+        </section>
+        <section class="set-sec" aria-labelledby="h-mod">
+          <h2 id="h-mod">${esc(t('modelsTitle'))}</h2>
+          <p class="set-note">${esc(t('modelsNote'))}</p>
+          <div class="set-msg" id="mod-msg" role="alert"${opts.modMsg ? '' : ' hidden'}>${esc(opts.modMsg || '')}</div>
+          <div class="mod-list">${catalog.map((m) =>
+            `<button type="button" class="mod-row" role="switch" aria-checked="${m.on ? 'true' : 'false'}" data-mod="${esc(m.id)}">
+              <span class="mod-name">${esc(m.name)}</span>
+              <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+            </button>`
+          ).join('')}</div>
+        </section>`;
+
+    scr.innerHTML = `<div class="scr" id="setscr">
+      <div class="top">
+        <div class="nav">
+          <button type="button" class="lnk" id="sbk">${esc(backLabel)}</button>
+          <div class="sw${foundApps.length > 3 ? ' many' : ''}">${foundApps.map((x) =>
+            `<button type="button" data-set-sw="${esc(x.id)}" aria-pressed="${x.id === appId}" aria-label="${esc(x.name)}" title="${esc(x.name)}">${face(x.id)}</button>`
+          ).join('')}<button type="button" class="sw-api" data-set-sw="${API_TAB}" aria-pressed="${isApi}">${KEY_SVG}<span>${esc(t('apiModels'))}</span></button></div>
+        </div>
+        ${isApi ? `<h1>${esc(t('apiModels'))}</h1>` : `<h1>${esc(t('settings'))}</h1><p class="subnote">${esc(a?.name || appId)}</p>`}
+      </div>
+      <div class="mid">${bodyHtml}</div>
+    </div>`;
+
+    if (back) $(back, scr)?.focus({ preventScroll: true });
+    const midEl = $('.mid');
+    if (opts.scrollTop != null && midEl) midEl.scrollTop = opts.scrollTop;
+    if (slideIn && !calm) {
+      ani($('#setscr'), [{ transform: 'translateY(42px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340 });
+    }
+    if (opts.popAccount != null && !calm) {
+      const row = $(`[data-acc-row="${CSS.escape(opts.popAccount)}"]`);
+      if (row) ani(row, [{ transform: 'scale(.86) translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 440 });
+    }
+    if (opts.popService && !calm) {
+      const card = $(`[data-svc-card="${CSS.escape(opts.popService)}"]`);
+      card?.scrollIntoView({ block: 'nearest' });
+      if (card) ani(card, [{ transform: 'scale(.86) translateY(14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460 });
+    }
+
+    $('#sbk').addEventListener('click', () => {
+      confirmLogout = null;
+      confirmRemoveSvc = null;
+      changeKeySvc = null;
+      addServiceOpen = false;
+      if (settingsReturn?.view === 'pick') {
+        const backApp = settingsReturn.app;
+        settingsReturn = null;
+        paint(backApp);
+        showPick();
+      } else {
+        settingsReturn = null;
+        showHome(false);
+      }
+    });
+    $$('[data-set-sw]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const nextId = b.dataset.setSw;
+        if (nextId !== settingsApp) {
+          confirmLogout = null;
+          confirmRemoveSvc = null;
+          changeKeySvc = null;
+          addServiceOpen = false;
+          showSettings(nextId, false);
+        }
+      });
+    });
+
+    if (isApi) {
+      bindApiSettings(midEl);
+      return;
+    }
+
+    $$('[data-acc-logout]').forEach((b) => {
+      b.addEventListener('click', () => {
+        confirmLogout = { app: appId, account: b.dataset.accLogout };
+        showSettings(appId, false, { scrollTop: midEl?.scrollTop ?? 0 });
+      });
+    });
+    $$('[data-acc-cancel]').forEach((b) => {
+      b.addEventListener('click', () => {
+        confirmLogout = null;
+        showSettings(appId, false, { scrollTop: midEl?.scrollTop ?? 0 });
+      });
+    });
+    $$('[data-acc-again]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      let accErr = '';
+      try { data = await api('/api/state'); } catch (e) { accErr = e.message || t('loadError'); }
+      if (currentView === 'settings' && settingsApp === appId) showSettings(appId, false, { accErr, scrollTop: $('.mid')?.scrollTop ?? 0 });
+    }));
+    $$('[data-acc-confirm]').forEach((b) => {
+      b.addEventListener('click', () => doAccountLogout(appId, b.dataset.accConfirm, b));
+    });
+    $$('[data-acc-remove]').forEach((b) => {
+      b.addEventListener('click', () => doAccountLogout(appId, b.dataset.accRemove, b));
+    });
+    $$('[data-acc-login]').forEach((b) => {
+      b.addEventListener('click', () => startAccountLogin(appId, b.dataset.accLogin, b));
+    });
+    if ($('#add-acc')) {
+      $('#add-acc').addEventListener('click', (e) => startAddAccount(appId, e.currentTarget));
+    }
+    $$('[data-mod]').forEach((b) => {
+      b.addEventListener('click', () => toggleModel(appId, b.dataset.mod, b));
+    });
+  }
+
+  function scheduleAccountPoll(appId, accId) {
+    const key = `${appId}|${accId}`;
+    const entry = accountPolls.get(key);
+    if (!entry) return;
+    entry.timerId = setTimeout(async () => {
+      if (!accountPolls.has(key)) return;
+      try {
+        const next = await api('/api/state');
+        if (!accountPolls.has(key)) return;
+        if (modelSaving) { scheduleAccountPoll(appId, accId); return; }
+        data = next;
+        const updated = appById(appId)?.accounts?.find((x) => x.id === accId);
+        if (updated) entry.seen = true;
+        if ((updated && updated.login === 'ok') || (!updated && entry.seen)) {
+          accountPolls.delete(key);
+          if (currentView === 'settings' && settingsApp === appId) {
+            showSettings(appId, false, {
+              popAccount: updated?.login === 'ok' ? accId : null,
+              scrollTop: $('.mid')?.scrollTop ?? 0
+            });
+          } else if (currentView === 'home') {
+            showHome(false);
+          }
+          return;
+        }
+        if (currentView === 'settings' && settingsApp === appId) {
+          showSettings(appId, false, { scrollTop: $('.mid')?.scrollTop ?? 0 });
+        }
+      } catch (e) {
+        accountPolls.delete(key);
+        if (currentView === 'settings' && settingsApp === appId) {
+          showSettings(appId, false, { accErr: e.message || t('loadError'), scrollTop: $('.mid')?.scrollTop ?? 0 });
+        }
+        return;
+      }
+      if (Date.now() >= entry.deadline) {
+        accountPolls.delete(key);
+        if (currentView === 'settings' && settingsApp === appId) {
+          showSettings(appId, false, { accErr: t('loginTimeout'), scrollTop: $('.mid')?.scrollTop ?? 0 });
+        }
+        return;
+      }
+      scheduleAccountPoll(appId, accId);
+    }, 3000);
+  }
+
+  async function startAccountLogin(appId, accId, btn) {
+    const key = `${appId}|${accId}`;
+    if (accountPolls.has(key)) return;
+    if (btn) btn.disabled = true;
+    accountPolls.set(key, { timerId: null, deadline: Date.now() + 180000 });
+    try {
+      await api('/api/login', { app: appId, account: accId });
+    } catch (e) {
+      accountPolls.delete(key);
+      if (currentView === 'settings' && settingsApp === appId) {
+        showSettings(appId, false, { accErr: e.message || t('loadError'), scrollTop: $('.mid')?.scrollTop ?? 0 });
+      }
+      return;
+    }
+    if (currentView === 'settings' && settingsApp === appId) {
+      showSettings(appId, false, { scrollTop: $('.mid')?.scrollTop ?? 0 });
+    }
+    scheduleAccountPoll(appId, accId);
+  }
+
+  async function startAddAccount(appId, btn) {
+    if (btn) btn.disabled = true;
+    let res;
+    try {
+      res = await api('/api/account', { app: appId });
+    } catch (e) {
+      if (currentView === 'settings' && settingsApp === appId) {
+        showSettings(appId, false, { accErr: e.message || t('loadError'), scrollTop: $('.mid')?.scrollTop ?? 0 });
+      }
+      return;
+    }
+    const accId = res?.account ?? '';
+    const key = `${appId}|${accId}`;
+    if (!accountPolls.has(key)) {
+      accountPolls.set(key, { timerId: null, deadline: Date.now() + 180000 });
+    }
+    if (currentView === 'settings' && settingsApp === appId) {
+      showSettings(appId, false, { scrollTop: $('.mid')?.scrollTop ?? 0 });
+    }
+    scheduleAccountPoll(appId, accId);
+  }
+
+  async function doAccountLogout(appId, accId, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = t('loggingOut'); }
+    const key = `${appId}|${accId}`;
+    const poll = accountPolls.get(key);
+    if (poll) {
+      if (poll.timerId) clearTimeout(poll.timerId);
+      accountPolls.delete(key);
+    }
+    try {
+      await api('/api/logout', { app: appId, account: accId });
+      confirmLogout = null;
+      const next = await api('/api/state');
+      data = next;
+      if (currentView === 'settings' && settingsApp === appId) {
+        showSettings(appId, false, { scrollTop: $('.mid')?.scrollTop ?? 0 });
+      }
+    } catch (e) {
+      confirmLogout = null;
+      if (currentView === 'settings' && settingsApp === appId) {
+        showSettings(appId, false, { accErr: e.message || t('loadError'), scrollTop: $('.mid')?.scrollTop ?? 0 });
+      }
+    }
+  }
+
+  async function toggleModel(appId, modId, btn) {
+    const a = appById(appId);
+    const cat = a?.catalog || [];
+    const m = cat.find((x) => x.id === modId);
+    if (!m) return;
+    const onIds = cat.filter((x) => x.on).map((x) => x.id);
+    const msgEl = $('#mod-msg');
+    if (m.on && onIds.length <= 1) {
+      if (msgEl) {
+        msgEl.hidden = false;
+        msgEl.textContent = t('oneModelMin');
+      }
+      ani(btn, [
+        { transform: 'translateX(-4px)' },
+        { transform: 'translateX(4px)' },
+        { transform: 'translateX(-3px)' },
+        { transform: 'none' }
+      ], { duration: 280, easing: 'ease-in-out' });
+      return;
+    }
+    if (msgEl) {
+      msgEl.hidden = true;
+      msgEl.textContent = '';
+    }
+    const prevOn = !!m.on;
+    m.on = !prevOn;
+    btn.setAttribute('aria-checked', m.on ? 'true' : 'false');
+    const nextOn = cat.filter((x) => x.on).map((x) => x.id);
+    const req = ++modelReqGen;
+    modelSaving++;
+    try {
+      await api('/api/models', { app: appId, on: nextOn });
+      const next = await api('/api/state');
+      if (req !== modelReqGen) return;
+      data = next;
+      if (currentView === 'settings' && settingsApp === appId) {
+        showSettings(appId, false, { scrollTop: $('.mid')?.scrollTop ?? 0 });
+      }
+    } catch (e) {
+      m.on = prevOn;
+      if (currentView === 'settings' && settingsApp === appId) {
+        const curBtn = $(`[data-mod="${CSS.escape(modId)}"]`);
+        if (curBtn) curBtn.setAttribute('aria-checked', prevOn ? 'true' : 'false');
+        const curMsg = $('#mod-msg');
+        if (curMsg) {
+          curMsg.hidden = false;
+          curMsg.textContent = e.message || t('loadError');
+        }
+      }
+    } finally { modelSaving--; }
+  }
+
+  loadInitial();
+})();
+</script>
+</body>
+</html>

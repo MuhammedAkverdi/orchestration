@@ -49,8 +49,8 @@ const PAGE = `(() => {
 const KEYS = { enter: ['Enter', 13, '\r'], tab: ['Tab', 9], escape: ['Escape', 27], space: [' ', 32, ' '], backspace: ['Backspace', 8], delete: ['Delete', 46], arrowup: ['ArrowUp', 38], arrowdown: ['ArrowDown', 40], arrowleft: ['ArrowLeft', 37], arrowright: ['ArrowRight', 39] };
 
 // -> { ok, browser, done: [{ step, ok, why }], errors: [uncaught errors of the page], notes, shot }
-export async function drive({ url, steps, shot, seconds = 120 }) {
-  const bin = findBrowser(); if (!bin) return null; const prof = tempDir('ekip-b-'), c = spawn(bin, ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--mute-audio', '--hide-scrollbars', '--window-size=1280,900', `--user-data-dir=${prof}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WIN });
+export async function drive({ url, steps, shot, seconds = 120, size = [1280, 900] }) {
+  const bin = findBrowser(); if (!bin) return null; const prof = tempDir('ekip-b-'), c = spawn(bin, ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--mute-audio', '--hide-scrollbars', `--window-size=${size.join(',')}`, `--user-data-dir=${prof}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WIN });
   let id = 0, buf = [], gone = null; const open = new Map(), z = { ok: false, browser: '', done: [], errors: [], notes: [], shot: null }, over = Date.now() + seconds * 1000, end = (why) => { gone ||= why; for (const f of open.values()) f({ error: { message: why } }); open.clear(); };
   c.on('error', (e) => end(e.message)); c.on('exit', () => end('the browser closed')); c.stdio[3].on('error', () => {}); const timer = setTimeout(() => { end(`more than ${seconds} seconds`); killTree(c.pid); }, seconds * 1000);
   const on = (m) => {
